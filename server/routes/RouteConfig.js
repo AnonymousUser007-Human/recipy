@@ -2,14 +2,18 @@ import express from 'express';
 import cors from 'cors';
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+/* Default 3001: port 5000 is often blocked on Windows (EACCES) — reserved by system services */
+const PORT = Number(process.env.PORT) || 3001;
+const FRONTEND_URL = process.env.FRONTEND_URL;
 
 // Options CORS
 const corsOptions = {
      origin: [
-          'https://lamba-lia.vercel.app', // URL de votre application frontend déployée
-          'http://localhost:5173' // Autorisez les requêtes depuis localhost:5173
-     ],
+          'https://lamba-lia.vercel.app',
+          FRONTEND_URL,
+          'http://localhost:5173',
+          'http://127.0.0.1:5173',
+     ].filter(Boolean),
      optionsSuccessStatus: 200, // Pour les anciens navigateurs
 };
 

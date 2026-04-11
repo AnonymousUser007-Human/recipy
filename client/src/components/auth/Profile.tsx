@@ -1,116 +1,118 @@
-import { useLocation } from 'react-router-dom';
-import { useState } from 'react';
-import ClientLayout from '../../layout/ClientLayout';
-import { useTranslation } from 'react-i18next';
-import axios from 'axios';
-import VITE_API_URL from '../env/envKey';
+import { useLocation } from "react-router-dom";
+import { useState } from "react";
+import ClientLayout from "../../layout/ClientLayout";
+import { useTranslation } from "react-i18next";
+import { motion } from "framer-motion";
+import { User, Mail } from "lucide-react";
+import toast from "react-hot-toast";
+import { http } from "../../api/http";
+import { parseSession } from "../../auth/session";
+import { Input } from "../ui/Input";
+import { HiddenField } from "../ui/HiddenField";
 
 const Profile = () => {
+  const location = useLocation();
+  const user = location.state?.user as
+    | { id: number; username: string; email: string }
+    | undefined;
+  const { t } = useTranslation();
 
-     const location = useLocation();
-     const user = location.state?.user;
-     const { t } = useTranslation();
+  const [username, setUsername] = useState(user?.username ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const id = user?.id;
 
-     const [username, setUsername] = useState(user.username);
-     const [email, setEmail] = useState(user.email);
-     const [message, setMessage] = useState("");
-     const id = user.id;
+  if (!user || id == null) {
+    return (
+      <ClientLayout>
+        <div className="flex min-h-[40vh] items-center justify-center rounded-[2rem] border border-dashed border-border bg-surface/80 py-16">
+          <p className="text-lg font-semibold text-muted">
+            {t("user_not_found") ?? "User not found"}
+          </p>
+        </div>
+      </ClientLayout>
+    );
+  }
 
-     if (!user) {
-          return (
-               <div className="flex justify-center items-center h-screen">
-                    <div className="text-2xl font-bold">{t('user_not_found')}</div>
-               </div>
-          );
-     }
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      const response = await http.put("/api/user/updateUser", {
+        username,
+        email,
+        id,
+      });
+      if (response.data.userUpdated) {
+        toast.success(t("toast_profile_updated"));
+        const prev = parseSession();
+        const sessionData = {
+          ...prev,
+          userdata: {
+            ...prev?.userdata,
+            username,
+            email,
+            id,
+          },
+          token: prev?.token,
+          isLoggedIn: true,
+        };
+        sessionStorage.setItem("sessionData", JSON.stringify(sessionData));
+      } else {
+        toast.error(t("toast_profile_update_failed"));
+      }
+    } catch (error) {
+      console.error("Profile update error:", error);
+      toast.error(t("toast_profile_update_failed"));
+    }
+  };
 
-     const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          try {
-               const response = await axios.put(`${VITE_API_URL}/api/user/updateUser`, {
-                    username,
-                    email,
-                    id,
-               });
-               // console.log(response.data.message);
-               if (response.data.userUpdated) {
-                    setMessage(response.data.message)
-                    const sessionData = {
-                         userdata: { username: username, email: email, id: id },
-                         isLoggedIn: true
-                    }
-                    sessionStorage.setItem("sessionData", JSON.stringify(sessionData))
-                    setTimeout(() => {
-                         setMessage("")
-                    }, 2500)
-               }
-          } catch (error) {
-               if (axios.isAxiosError(error)) {
-                    console.error(`Error: ${error.message}`);
-                    console.error(`Error response data: ${error.response?.data.error}`);
-                    console.error(`Error status: ${error.response?.status}`);
-                    console.error(`Error headers: ${error.response?.headers}`);
-               } else {
-                    console.error('Unexpected error:', error);
-               }
-          }
-     };
-
-     return (
-          <ClientLayout>
-               <div className="h-screen">
-               <div className="max-w-md mx-auto p-4 mt-10 bg-white rounded-lg shadow-md">
-                    <h1 className="lg:text-2xl text-xl font-semibold mb-4 sm:text-3xl">
-                         {t('profile')}
-                    </h1>
-                    <div className="flex flex-col mb-4">
-                         <p className="text-base font-medium mb-2 sm:text-lg">
-                              {t('username')} : {username}
-                         </p>
-                         <p className="text-base font-medium mb-2 sm:text-lg">
-                              {t('email')} : {email}
-                         </p>
-                         <p className="text-blue-600 font-semibold">{message}</p>
-                    </div>
-                    <hr className="vr bg-gray-400" />
-                    <form onSubmit={handleSubmit} className="flex flex-col" method="post">
-                         <label className="block mb-2">
-                              <span className="text-base font-medium sm:text-lg">
-                                   {t('username')}
-                              </span>
-                              <input type="hidden" name="id" value={id} />
-                              <input
-                                   type="text"
-                                   name="username"
-                                   value={username}
-                                   onChange={(e) => setUsername(e.currentTarget.value)}
-                                   className="block w-full p-2 mt-1 border border-gray-300 rounded-lg focus:ring-0 focus:outline-none"
-                              />
-                         </label>
-                         <label className="block mb-2">
-                              <span className="text-base font-medium sm:text-lg">
-                                   {t('email')}
-                              </span>
-                              <input
-                                   type="email"
-                                   name="email"
-                                   value={email}
-                                   onChange={(e) => setEmail(e.currentTarget.value)}
-                                   className="block w-full p-2 mt-1 border border-gray-300 rounded-lg focus:ring-0 focus:outline-none"
-                              />
-                         </label>
-                         {/* Add other input fields for user details */}
-                         <button
- type="submit"
-                              className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg mt-4 sm:text-lg"
-                         >
-                              {t('update_profile')}
-                         </button>
-                    </form>
-               </div>
-               </div>
-          </ClientLayout>
-     );
+  return (
+    <ClientLayout>
+      <motion.div
+        className="panel mx-auto max-w-md p-8 sm:p-10"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+      >
+        <h1 className="mb-6 font-display text-2xl font-bold tracking-tight text-ink">
+          {t("profile")}
+        </h1>
+        <div className="mb-6 flex flex-col gap-3 text-muted">
+          <p className="flex items-center gap-2 text-sm">
+            <User className="h-4 w-4 text-primary" />
+            <span className="font-medium text-ink">{t("username")}:</span>{" "}
+            {username}
+          </p>
+          <p className="flex items-center gap-2 text-sm">
+            <Mail className="h-4 w-4 text-primary" />
+            <span className="font-medium text-ink">{t("email")}:</span> {email}
+          </p>
+        </div>
+        <hr className="mb-6 border-border" />
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4" method="post">
+          <HiddenField name="id" value={id} />
+          <Input
+            label={t("username")}
+            type="text"
+            name="username"
+            value={username}
+            onChange={(e) => setUsername(e.currentTarget.value)}
+            className="mt-1 py-3"
+          />
+          <Input
+            label={t("email")}
+            type="email"
+            name="email"
+            value={email}
+            onChange={(e) => setEmail(e.currentTarget.value)}
+            className="mt-1 py-3"
+          />
+          <button type="submit" className="btn-primary mt-2 w-full py-3">
+            {t("update_profile")}
+          </button>
+        </form>
+      </motion.div>
+    </ClientLayout>
+  );
 };
 
 export default Profile;

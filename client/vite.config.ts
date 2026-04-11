@@ -8,7 +8,7 @@ export default defineConfig({
       // '/api': "http://localhost:5000"
       '/api':
       {
-        target: 'https://recipy-y83p.onrender.com', // Replace with your Render endpoint
+        target: process.env.VITE_DEV_API_PROXY ?? 'http://localhost:3001',
         changeOrigin: true,
         // headers: {
         //   'Access-Control-Allow-Origin': '*',

@@ -1,5 +1,7 @@
 import bcrypt from 'bcrypt';
-import Database from "../database/Database.js"
+import Database from "../database/Database.js";
+import { signToken } from "../config/jwt.js";
+import { getEffectivePermissions, getUserRoleSlug } from "../services/rbacService.js";
 
 class User {
      constructor() {
@@ -31,7 +33,7 @@ class User {
 
           // Insert user data into the database
           try {
-               await this.db.db.run(`INSERT INTO users (username, email, password) VALUES (?, ?, ?)`,
+               await this.db.db.run(`INSERT INTO users (username, email, password, role_id) VALUES (?, ?, ?, 1)`,
                     [this.data.username, this.data.email, this.data.password], (err) => {
                          if (err)
                               console.error(err);
@@ -96,7 +98,7 @@ class User {
      async login(email, password) {
           try {
                await this.init(); // Ensure the database connection is established
-               const user = await this.db.db.get(`SELECT * FROM users WHERE email = ?`, [email]);
+               const user = await this.db.db.get(`SELECT id, username, email, password FROM users WHERE email = ?`, [email]);
 
                if (!user) {
                     return { userNotFound : true , message : "User not found with this email" }
@@ -108,16 +110,45 @@ class User {
                     return { invalidPassword : true , message : 'Invalid password'};
                }
 
-               // If the password is valid, return the user data
-               return { username: user.username, email: user.email, id: user.id };
+               const roleSlug = getUserRoleSlug(user.id);
+               const permissions = getEffectivePermissions(user.id);
+               const token = signToken({ sub: user.id, role: roleSlug });
+
+               return {
+                    username: user.username,
+                    email: user.email,
+                    id: user.id,
+                    role: roleSlug,
+                    permissions,
+                    token,
+               };
           } catch (error) {
                console.error("Error logging in user:", error);
                throw new Error(`Could not log in user: ${error}`);
+          } finally {
+               await this.db.close();
           }
      }
 
      async close(){
           await this.db.close()
+     }
+
+     async updatePasswordById(id, plainPassword) {
+          try {
+               await this.init();
+               const saltRound = 10;
+               const hashed = await bcrypt.hash(plainPassword, saltRound);
+               await this.db.db.run(
+                    `UPDATE users SET password = ? WHERE id = ?`,
+                    [hashed, id]
+               );
+          } catch (error) {
+               console.error("Error updatePasswordById:", error);
+               throw error;
+          } finally {
+               await this.db.close();
+          }
      }
 
 }

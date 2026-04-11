@@ -1,7 +1,52 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Sora:wght@300;400;500;600;700&display=swap');
+
+/**
+ * Recipy — terracotta accent, warm paper, editorial serif titles.
+ */
+:root {
+  --color-paper: #f4f1ec;
+  --color-surface: #fffcf8;
+  --color-ink: #1a1614;
+  --color-muted: #6b635c;
+  --color-border: #e0d9d0;
+  --color-accent: #9c2c12;
+  --color-accent-hover: #7f2410;
+  --color-accent-muted: #fde8e0;
+  --color-accent-foreground: #fff8f6;
+  --color-danger: #b91c1c;
+  --radius-xl: 1.5rem;
+  --radius-lg: 1rem;
+  --radius-md: 0.625rem;
+  --shadow-card: 0 1px 2px rgb(26 22 20 / 0.04), 0 12px 40px rgb(26 22 20 / 0.07);
+  --shadow-nav: 0 1px 0 rgb(26 22 20 / 0.06);
+  --ring-accent: 0 0 0 3px rgb(156 44 18 / 0.22);
+  --color-bg: var(--color-paper);
+  --color-primary: var(--color-accent);
+  --color-primary-foreground: var(--color-accent-foreground);
+  --color-primary-muted: var(--color-accent-muted);
+}
 
 body {
-  font-family: 'Inter', sans-serif;
+  font-family: 'Sora', system-ui, sans-serif;
+  font-weight: 400;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Fraunces', 'Georgia', serif;
+  font-optical-sizing: auto;
+}
+
+::selection {
+  background: var(--color-accent-muted);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-accent);
 }
 
 .slider {
@@ -11,3 +56,128 @@ body {
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold text-white shadow-sm transition;
+    background-color: var(--color-accent);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--color-accent-hover);
+  }
+  .btn-primary:focus-visible {
+    box-shadow: var(--ring-accent);
+  }
+  .btn-primary:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+
+  .btn-secondary {
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-full border bg-surface px-6 text-sm font-semibold shadow-sm transition;
+    border-color: var(--color-border);
+    color: var(--color-ink);
+  }
+  .btn-secondary:hover {
+    @apply bg-stone-100/80;
+    border-color: #d4ccc2;
+  }
+  .btn-secondary:focus-visible {
+    box-shadow: var(--ring-accent);
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition;
+    color: var(--color-muted);
+  }
+  .btn-ghost:hover {
+    @apply bg-stone-900/5 text-ink;
+  }
+
+  .card-surface {
+    @apply overflow-hidden rounded-2xl border bg-surface transition;
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-card);
+  }
+  .card-surface:hover {
+    @apply -translate-y-1;
+    box-shadow: 0 4px 12px rgb(26 22 20 / 0.06), 0 20px 48px rgb(26 22 20 / 0.09);
+  }
+
+  .panel {
+    @apply rounded-2xl border bg-surface;
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-card);
+  }
+
+  .input-std {
+    @apply w-full rounded-xl border bg-surface px-4 py-3 text-sm text-ink transition placeholder:text-muted;
+    border-color: var(--color-border);
+    box-shadow: inset 0 1px 2px rgb(26 22 20 / 0.04);
+  }
+  .input-std:hover {
+    border-color: #d4ccc2;
+  }
+  .input-std:focus {
+    border-color: var(--color-accent);
+    outline: none;
+    box-shadow: inset 0 1px 2px rgb(26 22 20 / 0.04), var(--ring-accent);
+  }
+
+  .app-bg {
+    background-color: var(--color-paper);
+    background-image:
+      radial-gradient(ellipse 120% 80% at 50% -30%, rgb(156 44 18 / 0.06), transparent),
+      radial-gradient(ellipse 80% 50% at 100% 0%, rgb(26 22 20 / 0.03), transparent);
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.22em];
+    color: var(--color-muted);
+  }
+
+  .section-title {
+    @apply font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl;
+  }
+
+  /* pure-react-carousel dots — TrendingRecipes */
+  .trending-carousel .carousel__dot {
+    @apply h-2 min-h-0 min-w-0 shrink-0 rounded-full border-0 p-0 transition-all duration-200;
+    background-color: var(--color-border);
+    width: 0.5rem;
+  }
+  .trending-carousel .carousel__dot:hover {
+    background-color: var(--color-muted);
+    opacity: 0.9;
+  }
+  .trending-carousel .carousel__dot--selected {
+    width: 1.5rem;
+    background-color: var(--color-accent);
+  }
+  .trending-carousel .carousel__dot:focus-visible {
+    box-shadow: var(--ring-accent);
+    outline: none;
+  }
+}
+
+@layer utilities {
+  .shimmer-bg {
+    @apply relative overflow-hidden bg-stone-200/70;
+  }
+  .shimmer-bg::after {
+    content: '';
+    @apply absolute inset-0 -translate-x-full;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgb(255 255 255 / 0.5),
+      transparent
+    );
+    animation: shimmer-slide 1.35s ease-in-out infinite;
+  }
+}
+
+@keyframes shimmer-slide {
+  100% {
+    transform: translateX(100%);
+  }
+}

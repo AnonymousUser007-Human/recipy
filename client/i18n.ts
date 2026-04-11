@@ -13,8 +13,8 @@ i18n
       en: { translation: en },
       fr: { translation: fr },
     },
-    lng: 'en', // Langue par défaut
-    fallbackLng: 'en', // Langue de secours
+    lng: 'fr', // Langue par défaut
+    fallbackLng: 'en', // Clés manquantes en FR → EN
     interpolation: {
       escapeValue: false, // React se charge de l'échappement
     },

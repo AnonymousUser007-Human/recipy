@@ -1,14 +1,14 @@
-import { open } from "sqlite";
-import sqlite3 from "sqlite3"
+import BetterSqlite3 from "better-sqlite3";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const ingredients = (async () => {
-     const db = await open({
-          filename: "../database/recipy.sqlite",
-          driver: sqlite3.Database
-     })
+  const dbPath = path.join(__dirname, "../database/recipy.sqlite");
+  const db = new BetterSqlite3(dbPath);
+  const ingredientsRows = db.prepare("SELECT * FROM ingredients").all();
+  console.log(ingredientsRows);
+})();
 
-     const ingredients = await db.all("SELECT * FROM ingredients");
-     console.log(ingredients);
-})
-
-export default ingredients
+export default ingredients;

@@ -8,8 +8,30 @@ export default {
   ],
   theme: {
     extend: {
+      colors: {
+        paper: 'var(--color-paper)',
+        ink: 'var(--color-ink)',
+        surface: 'var(--color-surface)',
+        muted: 'var(--color-muted)',
+        border: 'var(--color-border)',
+        primary: {
+          DEFAULT: 'var(--color-primary)',
+          foreground: 'var(--color-primary-foreground)',
+          muted: 'var(--color-primary-muted)',
+        },
+      },
+      boxShadow: {
+        card: 'var(--shadow-card)',
+        nav: 'var(--shadow-nav)',
+      },
+      borderRadius: {
+        xl: 'var(--radius-xl)',
+        lg: 'var(--radius-lg)',
+        md: 'var(--radius-md)',
+      },
       fontFamily: {
-        sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+        sans: ['Sora', ...defaultTheme.fontFamily.sans],
+        display: ['Fraunces', 'Georgia', 'serif'],
       },
       padding: {
         "p": "0.12rem"

@@ -1,103 +1,104 @@
-import { Google, Microsoft } from "react-bootstrap-icons";
-import Footer from "../Footer";
+import { useState, useEffect } from "react";
 import axios from "axios";
-import React, { useState } from "react"; // Import React
-import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { motion } from "framer-motion";
+import { toast } from "react-hot-toast";
+import { Loader2 } from "lucide-react";
 import VITE_API_URL from "../env/envKey";
+import { isSessionValid } from "../../auth/session";
+import { AuthPageShell } from "./AuthPageShell";
+import { Input } from "../ui/Input";
 
 const Register = () => {
-     const [username, setUsername] = useState("");
-     const [email, setEmail] = useState("");
-     const [password, setPassword] = useState("");
-     const [errorMessage, setErrorMessage] = useState("");
-     const navigate = useNavigate()
+  const [formData, setFormData] = useState({ username: "", email: "", password: "" });
+  const [submitting, setSubmitting] = useState(false);
+  
+  const navigate = useNavigate();
+  const { t } = useTranslation();
 
-     const { t } = useTranslation()
+  useEffect(() => {
+    if (isSessionValid()) navigate("/", { replace: true });
+  }, [navigate]);
 
-     const handleSignup = async (event: React.FormEvent<HTMLFormElement>) => {
-          event.preventDefault();
+  const handleSignup = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (formData.password.length < 8) return;
 
-          try {
-               const response = await axios.post(`${VITE_API_URL}/api/user`, {
-                    username,
-                    email,
-                    password
-               });
-               // console.log(`Response message : ${response.data.message}`);
-               if (response.data.isCreated) {
-                    setUsername("");
-                    setEmail("");
-                    setPassword("");
-                    navigate("/login")
-               }
-               setErrorMessage(response.data.error ? response.data.error : "")
-          } catch (error) {
-               if (axios.isAxiosError(error)) {
-                    // Handle Axios error
-                    if (error.response) {
-                         // The request was made and the server responded with a status code
-                         console.error(`Error response data : ${error.response.data}\n\n`);
-                         console.error("Error status : ", error.response.status);
-                         console.error("Error headers : ", error.response.headers);
-                    } else if (error.request) {
-                         // The request was made but no response was received
-                         console.error("Error request:", error.request);
-                    } else {
-                         // Something happened in setting up the request that triggered an Error
-                         console.error("Error message:", error.message);
-                    }
-               } else {
-                    // Handle non-Axios errors
-                    console.error("Unexpected error:", error);
-               }
-          }
-     };
+    setSubmitting(true);
+    try {
+      const { data } = await axios.post(`${VITE_API_URL}/api/user`, formData);
+      if (data.isCreated) {
+        toast.success(t("toast_register_success"));
+        navigate("/login");
+      } else {
+        toast.error(data.error || t("toast_register_failed"));
+      }
+    } catch (error) {
+      toast.error(t("toast_register_failed"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-     return (
-          <>
-               <div className="h-screen flex justify-center items-center">
-                    <form onSubmit={handleSignup} method="post" className="p-10 flex flex-col space-y-5 bg-gradient-to-b via-transparent from-gray-50 to-transparent shadow-lg rounded-lg screen320:w-72 screen320:p-5">
-                         <center>
-                              <h1 className="font-semibold text-2xl screen320:text-sm">{t("register")}</h1>
-                              <p className="text-red-600 font-medium text-sm">{errorMessage}</p>
-                         </center>
-                         <div className="w-96 screeen320:w-64">
-                              <input type="text" name="username" id="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Pseudo..." className="text-sm p-3 focus:rounded-md focus:border-2 w-full border-b border-1 focus:outline-none screen320:w-64 placeholder:text-xs" />
-                         </div>
-                         <div className="w-96 screeen320:w-64">
-                              <input type="email" name="email" id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@email.com" className="text-sm p-3 focus:rounded-md focus:border-2 w-full border-b border-1 focus:outline-none screen320:w-64 placeholder:text-xs" />
-                         </div>
-                         <div className="w-96 screen320:w-64">
-                              <input type="password" name="password" id="password" value={password} onChange={(e) => {
-                                   setPassword(e.target.value)
-                                   if (e.target.value.length < 8) {
-                                        setErrorMessage("Password lenght must be 8")
-                                   } else {
-                                        setErrorMessage("")
-                                   }
-                              }} className="text-sm p-3 focus:rounded-md focus:border-2 w-full border-b border-1 focus:outline-none screen320:text-xs screen320:w-64" placeholder="Mot de passe..." />
-                         </div>
-                         <button type="submit" className="w-96 bg-green-600 rounded-md text-sm font-semibold py-3 text-white screen320:text-sm screen320:w-64">{t("register")}</button>
-                         <Link to="/login" className="text-blue-500 screen320:text-sm">{t("login")}</Link>
-                         <div className=" hidden flex-row gap-x-5 justify-center w-96">
-                              <a href="">
-                                   <div className="bg-light-700 shadow-md px-5 py-3 space-x-2 rounded-md flex flex-row justify-center items-center">
-                                        <Google className="text-yellow-500" /> <p className="text-xs font-semibold text-gray-500">Utiliser Google</p>
-                                   </div>
-                              </a>
-                              <a href="">
-                                   <div className="bg-light-700 shadow-md px-5 py-3 space-x-2 rounded-md flex flex-row justify-center items-center">
-                                        <Microsoft className="text-blue-600" />
-                                        <p className="text-xs text-center font-semibold text-gray-500">Utiliser Microsoft</p>
-                                   </div>
-                              </a>
-                         </div>
-                    </form>
-               </div>
-               <Footer />
-          </>
-     );
+  return (
+    <AuthPageShell logo="/logo.png">
+      <motion.div 
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-sm space-y-8"
+      >
+        <div className="text-center">
+          <h1 className="text-3xl font-bold tracking-tight text-zinc-900">{t("register")}</h1>
+          <p className="mt-2 text-zinc-500">{t("auth_subtitle_register")}</p>
+        </div>
+
+        <form onSubmit={handleSignup} className="space-y-5">
+          <Input
+            label={t("username")}
+            value={formData.username}
+            onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+            placeholder="johndoe"
+            required
+          />
+          <Input
+            label="Email"
+            type="email"
+            value={formData.email}
+            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            placeholder="email@example.com"
+            required
+          />
+          <Input
+            label={t("password_label")}
+            type="password"
+            value={formData.password}
+            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+            placeholder="••••••••"
+            passwordToggle
+            required
+            hint={t("auth_password_hint")}
+            error={formData.password.length > 0 && formData.password.length < 8 ? "Min 8 characters" : undefined}
+          />
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-70"
+          >
+            {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : t("register")}
+          </button>
+        </form>
+
+        <p className="text-center text-sm text-zinc-500">
+          {t("auth_have_account")}{" "}
+          <Link to="/login" className="font-bold text-orange-600 hover:text-orange-500">
+            {t("login")}
+          </Link>
+        </p>
+      </motion.div>
+    </AuthPageShell>
+  );
 };
 
 export default Register;

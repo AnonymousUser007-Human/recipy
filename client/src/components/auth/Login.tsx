@@ -1,95 +1,123 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import axios from "axios";
-import Footer from "../Footer";
-import { Link, useNavigate } from "react-router-dom"; // Import useNavigate
-import SVG from "../../assets/svg/iiisometric.svg"
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { toast } from 'react-hot-toast'; // Import toast and Toaster
-import { Eye, EyeSlash } from "react-bootstrap-icons";
+import { toast } from "react-hot-toast";
+import { Loader2 } from "lucide-react";
+import { motion } from "framer-motion";
 import VITE_API_URL from "../env/envKey";
-
+import { isSessionValid } from "../../auth/session";
+import { AuthPageShell } from "./AuthPageShell";
+import { Input } from "../ui/Input";
 
 const Login = () => {
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [showPassword, setShowPassword] = useState(false);
-    const navigate = useNavigate(); // Initialize useNavigate
-    const { t } = useTranslation()
-    const [loading,setLoading] = useState(false)
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { t } = useTranslation();
 
-    const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
+  useEffect(() => {
+    if (isSessionValid()) navigate("/", { replace: true });
+  }, [navigate]);
 
-        try {
-            const response = await axios.post(`${VITE_API_URL}/api/user/login`, {
-                email,
-                password
-            });
-            // console.log(`Login Response : ${response.data.message}`);
-            if (response.data.invalidPassword || response.data.userNotFound) {
-                toast.error(response.data.message); // Show error message
-            }
-            if (response.data.isLoggedIn) {
-                setEmail("");
-                setPassword("");
-                const sessionData = {
-                    userdata: response.data.user,
-                    isLoggedIn: response.data.isLoggedIn
-                }
-                sessionStorage.setItem("sessionData", JSON.stringify(sessionData));
-                toast.success("Login successful!"); // Show success message
-                navigate("/", { state: sessionData });
-            }
+  const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitting(true);
 
-            setLoading(true);
-        } catch (error) {
-            // console.error(error);
-            toast.error(`An error occurred during login : ${error}`); // Show error message
-        } finally {
-            setLoading(false);
-        }
-    };
+    try {
+      const { data } = await axios.post(`${VITE_API_URL}/api/user/login`, { email, password });
 
-    if (loading) {
-        return (
-            <div className="flex justify-center items-center h-screen">
-                <div className="bg-green-600 text-white p-4 rounded-md shadow-md">
-                    <p>{t('loading')}...</p>
-                </div>
-            </div>
-        );
+      if (data.isLoggedIn) {
+        const sessionData = {
+          userdata: data.user,
+          token: data.user.token,
+          isLoggedIn: true,
+        };
+        
+        sessionStorage.setItem("sessionData", JSON.stringify(sessionData));
+        toast.success(t("toast_login_success") || "Welcome back!");
+        
+        const from = (location.state as any)?.from?.pathname || "/";
+        navigate(from === "/register" ? "/" : from, { replace: true });
+      } else {
+        // Precise error handling based on backend response
+        if (data.invalidPassword) toast.error(t("toast_login_invalid_password"));
+        else if (data.userNotFound) toast.error(t("toast_login_user_not_found"));
+        else toast.error(t("toast_login_failed"));
+      }
+    } catch (error) {
+      toast.error(t("toast_login_failed"));
+    } finally {
+      setSubmitting(false);
     }
-    return (
-        <>
-            <div
-                className="h-screen flex justify-center items-center"
-                style={{
-                    backgroundImage: `url(${SVG})`,
-                    backgroundSize: '50%', // Adjust the size here
-                    backgroundPosition: 'center',
-                    backgroundRepeat: 'no-repeat' // Prevents the SVG from repeating
-                }}
-            >
-                <form onSubmit={handleLogin} method="post" className={`lg:p-10 screen320:p-5 flex flex-col space-y-5 bg-white bg-opacity-80 lg:w-96 shadow-lg rounded-lg tablet:w-72 sm:shadow-2xl sm:items-center screen320:w-64 sm:p-5 tablet:p-5`}>
-                    <center>
-                        <h1 className="font-semibold lg:text-2xl sm:text-sm screen320:text-sm">{t("login")}</h1>
-                    </center>
-                    <div className={`tablet:w-64 lg:w-80 sm:w-64 screen320:w-64 ${window.innerWidth <= 768 && 'w-52'}`}>
-                        <input type="email" name="email" id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email..." className="text-sm p-3 focus:rounded-md focus:border-2 w-full border-b border-1 focus:outline-none sm:w-64 lg:w-80 screen320:w-52 placeholder:sm:text-xs" />
-                    </div>
-                    <div className="relative tablet:w-64 sm:w-64 screen320:w-64 lg:w-80">
-                        <input type={showPassword ? "text" : "password"} name="password" id="password" value={password} onChange={(e) => setPassword(e.target.value)} className="text-sm p-3 focus:rounded-md focus:border-2 w-full border-b border-1 focus:outline-none lg:w-80 sm:w-64 screen320:w-52 placeholder:sm:text-xs" placeholder="Password..." />
-                        <span onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-3 cursor-pointer">
-                            {showPassword ? <EyeSlash size={20} /> : <Eye size={20} />}
-                        </span>
-                    </div>
-                    <button type="submit" className="lg:w-80 bg-green-600 rounded-md text-sm font-semibold py-3 text-white sm:w-64 screen320:w-52 sm:py-2">{t("login")}</button>
-                    <Link to='/register' className="text-blue-600 sm:text-sm screen320:text-sm">{t("register")}</Link>
-                </form>
+  };
+
+  return (
+    <AuthPageShell logo="/logo.png">
+      <motion.div 
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-sm space-y-8"
+      >
+        <div className="text-center">
+          <h1 className="text-3xl font-bold tracking-tight text-zinc-900">{t("login")}</h1>
+          <p className="mt-2 text-zinc-500">{t("auth_subtitle_login")}</p>
+        </div>
+
+        <form onSubmit={handleLogin} className="space-y-6">
+          <div className="space-y-4">
+            <Input
+              label="Email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@company.com"
+              autoComplete="email"
+              required
+            />
+            <div className="space-y-2">
+              <Input
+                label={t("password_label")}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                passwordToggle
+                required
+              />
+              <div className="text-right">
+                <Link
+                  to="/forgot-password"
+                  className="text-sm font-semibold text-orange-600 hover:text-orange-500"
+                >
+                  {t("auth_forgot_password_link")}
+                </Link>
+              </div>
             </div>
-            <Footer />
-        </>
-    );
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-70"
+          >
+            {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : t("login")}
+          </button>
+        </form>
+
+        <p className="text-center text-sm text-zinc-500">
+          {t("auth_no_account")}{" "}
+          <Link to="/register" className="font-bold text-orange-600 hover:text-orange-500">
+            {t("register")}
+          </Link>
+        </p>
+      </motion.div>
+    </AuthPageShell>
+  );
 };
 
 export default Login;

@@ -1,7 +1,9 @@
+import "./bootstrap.js";
 import CategoryRoutes from './routes/CategoryRoutes.js';
 import RecipeRoutes from './routes/RecipeRoutes.js';
 import IngredientRoutes from "./routes/IngredientRoutes.js"
 import UserRoutes from "./routes/UserRoutes.js"
+import AdminRoutes from "./routes/AdminRoutes.js"
 import SlideRoutes from "./routes/SlideRoutes.js"
 import LikeRoutes from './routes/LikeRoutes.js';
 
@@ -28,6 +30,8 @@ IngredientRoutes()
 
 //Users Routes
 UserRoutes()
+
+AdminRoutes()
 
 //Recipes Routes
 RecipeRoutes()

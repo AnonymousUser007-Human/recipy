@@ -2,8 +2,20 @@ import React, { useState, ChangeEvent, FormEvent, useEffect } from 'react';
 import ClientLayout from "../../layout/ClientLayout";
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
+import toast from 'react-hot-toast';
 import { Modal, ModalBody, ModalFooter } from 'flowbite-react';
+import { motion } from 'framer-motion';
+import { Plus, Trash2 } from 'lucide-react';
 import VITE_API_URL from '../env/envKey';
+import { Select } from '../ui/Select';
+import { Input } from '../ui/Input';
+import { Textarea } from '../ui/Textarea';
+import { HiddenField } from '../ui/HiddenField';
+import { FileInput } from '../ui/FileInput';
+import { Switch } from '../ui/Switch';
+
+const fieldClass = 'py-2.5 text-sm placeholder:text-muted';
+const ingredientLabelClass = 'my-1 text-xs text-muted';
 
 interface RecipeState {
      title: string;
@@ -30,8 +42,10 @@ interface Category {
 
 const Recipe: React.FC = () => {
      const sessionData = JSON.parse(sessionStorage.getItem("sessionData") ?? "{}");
-     const removeButtonStyle = 'bg-red-500 text-white p-2 text-sm rounded-md font-medium h-max';
-     const addButtonStyle = 'border-gray-300 border-2 rounded-md text-sm font-medium p-2';
+     const removeButtonStyle =
+          'inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100';
+     const addButtonStyle =
+          'inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-2 text-sm font-medium text-ink transition hover:bg-paper';
      const { t } = useTranslation();
 
      const [categoriesData, setCategoriesData] = useState<Category[]>([]);
@@ -137,9 +151,10 @@ const Recipe: React.FC = () => {
 
                // console.log('Recipe created successfully:', response.data);
                if (response.data.recipeCreated) {
-                    setMessage(response.data.message);
-                    setShowModal(true);
+                    toast.success(t('toast_recipe_created'));
                     setError("");
+                    setMessage("");
+                    setShowModal(false);
                     setRecipe({
                          title: '',
                          description: '',
@@ -154,9 +169,12 @@ const Recipe: React.FC = () => {
                          image: null,
                          userId: sessionData.userdata.id,
                     });
+               } else {
+                    toast.error(t('toast_recipe_create_failed'));
                }
           } catch (error) {
                console.error('Error creating recipe:', error);
+               toast.error(t('toast_recipe_create_failed'));
           }
      };
 
@@ -175,188 +193,199 @@ const Recipe: React.FC = () => {
 
      return (
           <ClientLayout>
-               <div className="max-w-4xl mx-auto p-6">
-                    <h1 className="lg:text-3xl font-bold mb-6 sm:text-lg">{t('create_new_recipe')}</h1>
+               <motion.div
+                    className="panel mx-auto max-w-4xl p-6 sm:p-10"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3 }}
+               >
+                    <h1 className="mb-6 font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+                         {t('create_new_recipe')}
+                    </h1>
                     <form onSubmit={handleSubmit} className="space-y-6">
-                         <input type="hidden" name="userId" value={recipe.userId} />
-                         <div>
-                              <label className="block mb-2 sm:text-sm">{t('recipe_name')}</label>
-                              <input
-                                   type="text"
-                                   name="title"
-                                   value={recipe.title}
-                                   onChange={handleChange}
-                                   className="w-full p-2 border rounded placeholder:italic placeholder:text-sm sm:placeholder:text-xs text-sm"
-                                   required
-                                   placeholder="Pizza monza"
-                              />
-                         </div>
+                         <HiddenField name="userId" value={recipe.userId} />
+                         <Input
+                              label={t('recipe_name')}
+                              type="text"
+                              name="title"
+                              value={recipe.title}
+                              onChange={handleChange}
+                              className={fieldClass}
+                              labelClassName="mb-2 block text-sm font-medium text-ink"
+                              required
+                              placeholder="Pizza monza"
+                         />
 
-                         <div>
-                              <label className="block mb-2 sm:text-sm">{t('description')}</label>
-                              <textarea
-                                   name="description"
-                                   value={recipe.description}
-                                   onChange={handleChange}
-                                   className="sm:placeholder:text-xs w-full p-2 border rounded placeholder:italic placeholder:text-sm text-sm"
-                                   rows={3}
-                                   placeholder="Perfect..."
-                              ></textarea>
-                         </div>
+                         <Textarea
+                              label={t('description')}
+                              name="description"
+                              value={recipe.description}
+                              onChange={handleChange}
+                              className={fieldClass}
+                              labelClassName="mb-2 block text-sm font-medium text-ink"
+                              rows={3}
+                              placeholder="Perfect..."
+                         />
 
-                         <div className="flex flex-col md:flex-row md:space-x-4">
+                         <div className="flex flex-col gap-4 md:flex-row md:space-x-4">
                               <div className="flex-1">
-                                   <label className="block mb-2 sm:text-sm">{t('prep_time')} (minutes)</label>
-                                   <input
+                                   <Input
+                                        label={`${t('prep_time')} (minutes)`}
                                         type="number"
                                         name="prepTime"
                                         value={recipe.prepTime}
                                         onChange={handleChange}
-                                        className="w-full p-2 border rounded placeholder:italic placeholder:text-sm sm:placeholder:text-xs text-sm"
-                                        placeholder='20'
+                                        className={fieldClass}
+                                        labelClassName="mb-2 block text-sm font-medium text-ink"
+                                        placeholder="20"
                                    />
                               </div>
                               <div className="flex-1">
-                                   <label className="block mb-2 sm:text-sm">{t('cook_time')} (minutes)</label>
-                                   <input
+                                   <Input
+                                        label={`${t('cook_time')} (minutes)`}
                                         type="number"
                                         name="cookTime"
                                         value={recipe.cookTime}
                                         onChange={handleChange}
-                                        className="w-full p-2 border rounded sm:placeholder:text-xs placeholder:italic placeholder:text-sm text-sm"
-                                        placeholder='15'
+                                        className={fieldClass}
+                                        labelClassName="mb-2 block text-sm font-medium text-ink"
+                                        placeholder="15"
                                    />
                               </div>
                          </div>
 
                          <div>
-                              <h3 className="block mb-2 sm:text-sm">{t('ingredients')}</h3>
+                              <h3 className="mb-2 text-sm font-semibold text-ink">{t('ingredients')}</h3>
                               {recipe.ingredients.map((ingredient, index) => (
-                                   <div key={index} className="flex flex-col mb-4">
-                                        <div className="flex flex-col w-full sm:mb-2">
-                                             <label className='sm:text-xs sm:my-1'>{t('name')}</label>
-                                             <input
+                                   <div key={index} className="mb-4 flex flex-col rounded-lg border border-border bg-surface/50 p-3">
+                                        <div className="mb-2 flex w-full flex-col sm:mb-2">
+                                             <Input
+                                                  label={t('name')}
                                                   type="text"
                                                   value={ingredient.name}
                                                   onChange={(e) => handleIngredientNameChange(index, e.target.value)}
-                                                  className="p-2 sm:placeholder:text-xs border rounded placeholder:italic placeholder:text-sm text-sm"
+                                                  className={fieldClass}
+                                                  labelClassName={ingredientLabelClass}
                                                   required
                                                   placeholder="Oignon"
                                              />
                                         </div>
-                                        <div className="flex flex-col w-full">
-                                             <label className='sm:text-xs sm:my-1'>{t('quantity')}</label>
-                                             <input
+                                        <div className="flex w-full flex-col">
+                                             <Input
+                                                  label={t('quantity')}
                                                   type="text"
                                                   value={ingredient.quantity}
                                                   onChange={(e) => handleIngredientQuantityChange(index, e.target.value)}
-                                                  className="p-2 border sm:placeholder:text-xs rounded placeholder:italic placeholder:text-sm text-sm"
+                                                  className={fieldClass}
+                                                  labelClassName={ingredientLabelClass}
                                                   required
                                                   placeholder="1/2 portion"
                                              />
                                         </div>
                                         {index !== 0 && (
-                                             <button type="button" className={`mt-2 ${removeButtonStyle} sm:text-xs`} onClick={() => removeIngredient(index)}>
-                                                  {t('remove')}
+                                             <button type="button" className={`mt-2 ${removeButtonStyle}`} onClick={() => removeIngredient(index)}>
+                                                  <Trash2 className="h-4 w-4" /> {t('remove')}
                                              </button>
                                         )}
                                    </div>
                               ))}
-                              <button type="button" onClick={addIngredient} className={`${addButtonStyle} sm:text-xs`}>
-                                   {t('add_ingredient')}
+                              <button type="button" onClick={addIngredient} className={addButtonStyle}>
+                                   <Plus className="h-4 w-4" /> {t('add_ingredient')}
                               </button>
                          </div>
 
                          <div>
-                              <label className="block mb-2 sm:text-sm">{t('instructions')}</label>
+                              <label className="mb-2 block text-sm font-medium text-ink">{t('instructions')}</label>
                               {recipe.instructions.map((instruction, index) => (
-                                   <div key={index} className="flex flex-col mb-4">
-                                        <textarea
+                                   <div key={index} className="mb-4 flex flex-col">
+                                        <Textarea
                                              value={instruction}
                                              onChange={(e) => handleInstructionChange(index, e.target.value)}
-                                             className="w-full p-2 border rounded text-sm"
+                                             className={fieldClass}
                                              rows={3}
-                                        ></textarea>
+                                        />
                                         {index !== 0 && (
-                                             <button type="button" className={`mt-2 ${removeButtonStyle} sm:text-xs`} onClick={() => removeInstruction(index)}>
-                                                  {t('remove')}
+                                             <button type="button" className={`mt-2 ${removeButtonStyle}`} onClick={() => removeInstruction(index)}>
+                                                  <Trash2 className="h-4 w-4" /> {t('remove')}
                                              </button>
                                         )}
                                    </div>
                               ))}
-                              <button type="button" onClick={addInstruction} className={`${addButtonStyle} sm:text-xs`}>
-                                   {t('add_instruction')}
+                              <button type="button" onClick={addInstruction} className={addButtonStyle}>
+                                   <Plus className="h-4 w-4" /> {t('add_instruction')}
                               </button>
                          </div>
 
                          <div>
-                              <label className="block mb-2 sm:text-sm">{t('difficulty')}</label>
-                              <select
+                              <Select
+                                   label={t('difficulty')}
                                    name="difficulty"
                                    value={recipe.difficulty}
                                    onChange={handleChange}
-                                   className="w-full p-2 border rounded sm:text-xs sm:font-medium"
-                              >
-                                   <option value="easy">{t('easy')}</option>
-                                   <option value="medium">{t('medium')}</option>
-                                   <option value="hard">{t('hard')}</option>
-                              </select>
+                                   options={[
+                                        { value: 'easy', label: t('easy') },
+                                        { value: 'medium', label: t('medium') },
+                                        { value: 'hard', label: t('hard') },
+                                   ]}
+                              />
                          </div>
 
                          <div>
-                              <label className="block mb-2 sm:text-sm">{t('category_cuisine')}</label>
-                              <div className="flex flex-row space-x-1">
-                                   <select
+                              <span className="mb-2 block text-sm font-medium text-ink">{t('category_cuisine')}</span>
+                              <div className="flex flex-row flex-wrap items-center gap-2">
+                                   <Select
                                         name="category_id"
+                                        value={recipe.category_id}
                                         onChange={handleChange}
-                                        className="w-full p-2 border rounded sm:text-xs sm:py-2 sm:font-medium"
                                         disabled={showOtherCategoryInput}
-                                   >
-                                        {categoriesData.map((category, index) => (
-                                             <option value={category.id} key={index}>{category.name}</option>
-                                        ))}
-                                   </select>
-                                   <div className={`flex items-center ${addButtonStyle} space-x-1`}>
-                                        <p className='sm:text-sm'>{t('other')}</p>
-                                        <input
-                                             id="inline-checkbox"
-                                             type="checkbox"
-                                             onClick={() => setShowOtherCategoryInput(!showOtherCategoryInput)}
-                                             className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded ring-0"
+                                        options={categoriesData.map((category) => ({
+                                             value: category.id,
+                                             label: category.name,
+                                        }))}
+                                        wrapperClassName="min-w-0 flex-1"
+                                   />
+                                   <div className={`flex shrink-0 items-center gap-2 ${addButtonStyle}`}>
+                                        <span className="text-sm">{t('other')}</span>
+                                        <Switch
+                                             checked={showOtherCategoryInput}
+                                             onCheckedChange={setShowOtherCategoryInput}
+                                             aria-label={t('other')}
+                                             wrapperClassName="!w-auto"
                                         />
                                    </div>
                               </div>
                               {showOtherCategoryInput && (
-                                   <input
+                                   <Input
                                         type="text"
                                         value={recipe.newCategory}
                                         onChange={(e) => setRecipe({ ...recipe, newCategory: e.target.value })}
-                                        className="w-full p-2 border rounded mt-2"
+                                        className={`${fieldClass} mt-2`}
                                         placeholder={t('new_category_placeholder')}
                                    />
                               )}
                          </div>
-                         <div>
-                              <label className="block mb-2 sm:text-sm">{t('tags')}</label>
-                              <input
-                                   type="text"
-                                   name="tags"
-                                   value={recipe.tags.join(', ')}
-                                   onChange={(e) => setRecipe({ ...recipe, tags: e.target.value.split(', ') })}
-                                   className="w-full p-2 border rounded"
-                              />
-                         </div>
-                         <div>
-                              <label className="block mb-2 sm:text-sm">Image</label>
-                              <input
-                                   type="file"
-                                   name="image"
-                                   onChange={(e) => setRecipe({ ...recipe, image: e.target.files![0] })}
-                                   className="w-full p-2 border rounded sm:text-xs"
-                              />
-                         </div>
+                         <Input
+                              label={t('tags')}
+                              type="text"
+                              name="tags"
+                              value={recipe.tags.join(', ')}
+                              onChange={(e) => setRecipe({ ...recipe, tags: e.target.value.split(', ') })}
+                              className={fieldClass}
+                              labelClassName="mb-2 block text-sm font-medium text-ink"
+                         />
+                         <FileInput
+                              label="Image"
+                              name="image"
+                              accept="image/*"
+                              onChange={(e) =>
+                                   setRecipe({
+                                        ...recipe,
+                                        image: e.target.files?.[0] ?? null,
+                                   })
+                              }
+                         />
 
-                         <button type="submit" className="bg-blue-900 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded  sm:text-sm sm:w-full">
+                         <button type="submit" className="w-full rounded-xl bg-primary py-3 font-semibold text-primary-foreground shadow-sm transition hover:opacity-95 sm:text-sm">
                               {t('create_recipe')}
                          </button>
                     </form>
@@ -367,15 +396,15 @@ const Recipe: React.FC = () => {
                               onClose={() => setShowModal(false)}
                               position='center'
                          >
-                              <div
-                                   className="bg-gray-100 rounded-md">
+                              <div className="rounded-xl bg-surface">
                                    <ModalBody>
-                                        <p className="text-red-600 font-medium">{t(error)}</p>
-                                        <p className="text-green-600 font-medium">{t(message)}</p>
+                                        {error && <p className="font-medium text-red-600">{t(error)}</p>}
+                                        {message && <p className="font-medium text-green-700">{t(message)}</p>}
                                    </ModalBody>
                                    <ModalFooter>
                                         <button
-                                             className="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded"
+                                             type="button"
+                                             className="btn-primary rounded-full px-6 py-2.5"
                                              onClick={() => setShowModal(false)}
                                         >
                                              {t("close")}
@@ -384,7 +413,7 @@ const Recipe: React.FC = () => {
                               </div>
                          </Modal>
                     )}
-               </div>
+               </motion.div>
 
           </ClientLayout>
      );

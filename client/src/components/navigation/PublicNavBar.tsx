@@ -1,105 +1,171 @@
 import PublicLinks from "./PublicLinks";
 import AppLogo from "../AppLogo";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import LanguageDropdown from "../LanguageDropdown";
 import { useTranslation } from "react-i18next";
-import axios from "axios";
-import { useNavigate } from "react-router-dom";
-import { MegaMenu, NavbarBrand, NavbarCollapse, NavbarToggle } from "flowbite-react";
-import MobileLinks from "./Responsive/Mobile/Links/MobileLinks";
-import LanguageMobile from "./Responsive/Mobile/Lang/LanguageDropdown";
-import ProfileMobile from "./Responsive/Mobile/Profile/ProfileMobile";
-// import VITE_API_URL from "../env/envKey";
-
+import { http } from "../../api/http";
+import { Link, useNavigate } from "react-router-dom";
+import { MobileNavDrawer } from "./MobileNavDrawer";
+import { AnimatePresence, motion } from "framer-motion";
+import { LayoutDashboard, LogOut, Menu, User } from "lucide-react";
+import { hasPermission, isSessionValid, parseSession } from "../../auth/session";
 
 const getInitials = (username: string): string => {
-     const words = username.split(' ');
-     const initials = words.map(word => word.charAt(0).toUpperCase());
-     return initials.join('');
-}
+  const words = username.trim().split(/\s+/);
+  const initials = words.map((word) => word.charAt(0).toUpperCase());
+  return initials.join("") || "?";
+};
 
 const handleLogout = () => {
-     sessionStorage.removeItem("sessionData");
-     window.location.href = "/login";
-}
+  sessionStorage.removeItem("sessionData");
+  window.location.href = "/";
+};
 
 const PublicNavBar = () => {
-     const navigate = useNavigate();
-     const [initials, setInitials] = useState<string>();
+  const navigate = useNavigate();
+  const [initials, setInitials] = useState<string>("?");
+  const [hover, setHover] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
 
-     const toProfile = async (id: number) => {
-          try {
-               const response = await axios.get(`/api/user/${id}`);
-               const userData = response.data;
-               navigate('/profile', { state: { user: userData } });
-          } catch (error) {
-               console.error(`Error: ${error}`);
-          }
-     };
+  const session = parseSession();
+  const userdata = session?.userdata;
+  const userId = userdata?.id;
+  const loggedIn = isSessionValid();
 
-     const sessionDataJson = JSON.parse(sessionStorage.getItem("sessionData") ?? '{}');
-     const { t } = useTranslation();
+  const toProfile = async (id: number) => {
+    try {
+      const response = await http.get(`/api/user/${id}`);
+      const userData = response.data;
+      navigate("/profile", { state: { user: userData } });
+    } catch (error) {
+      console.error(`Error: ${error}`);
+    }
+  };
 
-     if (sessionStorage.getItem("sessionData") == null) {
-          window.location.href = "/login";
-     }
+  useEffect(() => {
+    const name = userdata?.username;
+    if (name) setInitials(getInitials(name));
+  }, [userdata?.username]);
 
-     useEffect(() => {
-          setInitials(getInitials(sessionDataJson.userdata.username))
-     }, [initials, sessionDataJson.userdata.username])
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setHover(false);
+      }
+    };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileOpen]);
 
-     const [hover, setHover] = useState(false);
+  const closeMobile = () => setMobileOpen(false);
 
-     return (
-          <>
-               {/* Mobile-Menu */}
-               <MegaMenu className="lg:hidden">
-                    <NavbarBrand>
-                         <AppLogo />
-                    </NavbarBrand>
-                    <NavbarToggle>
-                         <span className="sr-only"></span>
-                    </NavbarToggle>
-                    <NavbarCollapse>
-                         <MobileLinks />
-                         <div className="flex flex-row justify-between mt-3 md:mt-0">
-                              <LanguageMobile />
-                              <ProfileMobile />
-                         </div>
-                    </NavbarCollapse>
-               </MegaMenu>
+  return (
+    <header className="sticky top-0 z-40 border-b border-border/90 bg-surface/90 backdrop-blur-lg">
+      <div className="mx-auto flex h-[4.25rem] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <AppLogo />
 
-               {/* Desktop */}
-               <div className="hidden lg:flex flex-row justify-between items-center">
-                    {/* AppName */}
-                    <AppLogo />
+        <nav className="hidden flex-1 justify-center lg:flex">
+          <PublicLinks />
+        </nav>
 
-                    {/* Routes */}
-                    <PublicLinks />
+        <div className="hidden items-center gap-3 lg:flex">
+          {loggedIn ? (
+            <div className="relative" ref={menuRef}>
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.97 }}
+                className="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground shadow-sm ring-2 ring-primary/20 transition hover:brightness-105"
+                onClick={() => setHover(!hover)}
+                aria-expanded={hover}
+                aria-haspopup="menu"
+              >
+                {initials}
+              </motion.button>
+              <AnimatePresence>
+                {hover && userId != null && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                    transition={{ duration: 0.18 }}
+                    role="menu"
+                    className="absolute right-0 top-full z-30 mt-3 min-w-[12rem] overflow-hidden rounded-2xl border border-border bg-surface py-1.5 shadow-card"
+                  >
+                    {hasPermission("admin.dashboard") && (
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-ink transition hover:bg-paper"
+                        onClick={() => navigate("/admin")}
+                      >
+                        <LayoutDashboard className="h-4 w-4 text-primary" />
+                        {t("admin_nav_dashboard")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-ink transition hover:bg-paper"
+                      onClick={() => toProfile(userId)}
+                    >
+                      <User className="h-4 w-4 text-primary" />
+                      {t("profile")}
+                    </button>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-red-700 transition hover:bg-red-50"
+                      onClick={handleLogout}
+                    >
+                      <LogOut className="h-4 w-4" />
+                      {t("log out")}
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Link to="/login" className="btn-ghost h-10 px-4">
+                {t("login")}
+              </Link>
+              <Link to="/register" className="btn-primary h-10 px-5">
+                {t("register")}
+              </Link>
+            </div>
+          )}
+          <LanguageDropdown />
+        </div>
 
-                    {/* Profile */}
-                    <div className="flex flex-row space-x-1 justify-center items-center">
-                         <div
-                              className="bg-green-100 hover:cursor-pointer text-green-800 rounded-full w-10 h-10 p-2 relative"
-                              onClick={() => setHover(!hover)}
-                         >
-                              <p className="text-sm font-semibold text-center pt-p">{initials}</p>
+        <div className="flex items-center lg:hidden">
+          <button
+            type="button"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-border bg-surface text-ink shadow-sm transition hover:bg-paper"
+            onClick={() => setMobileOpen(true)}
+            aria-expanded={mobileOpen}
+            aria-label={t("open_menu")}
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
 
-                              {hover && (
-                                   <div className="absolute w-max top-full right-0 bg-white shadow-md rounded z-10">
-                                        <button className="text-sm font-medium block w-full text-left hover:bg-gray-200 px-3 py-1 rounded" onClick={handleLogout}>{t('log out')}</button>
-                                        <button className="text-sm font-medium block w-full text-left hover:bg-gray-200 px-3 py-1 rounded" onClick={() => toProfile(sessionDataJson.userdata.id)}>{t('profile')}</button>
-                                   </div>
-                              )}
-                         </div>
-
-                         {/* Language */}
-                         <LanguageDropdown />
-                    </div>
-               </div>
-          </>
-     );
+      <MobileNavDrawer open={mobileOpen} onClose={closeMobile} />
+    </header>
+  );
 };
 
 export default PublicNavBar;
