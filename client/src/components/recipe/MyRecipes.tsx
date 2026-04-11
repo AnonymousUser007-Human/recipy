@@ -12,6 +12,8 @@ import { id as ussId } from "../auth/sessionData";
 import { SkeletonRecipeCard } from "../ui/SkeletonRecipeCard";
 import { Skeleton } from "../ui/Skeleton";
 import { cn } from "../ui/cn";
+import { parseCrudError } from "../../api/crudError";
+import { CrudErrorModal } from "../ui/CrudErrorModal";
 
 // --- Types & Constants ---
 
@@ -61,6 +63,7 @@ const MyRecipes = () => {
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [crudModal, setCrudModal] = useState<{ title: string; message: string; details?: unknown } | null>(null);
 
   const fetchRecipes = useCallback(async () => {
     try {
@@ -87,8 +90,15 @@ const MyRecipes = () => {
       } else {
         toast.error(t("recipe_delete_failed"));
       }
-    } catch {
-      toast.error(t("recipe_delete_error"));
+    } catch (err) {
+      const p = parseCrudError(err, t("recipe_delete_error"));
+      if (!p.hasResponse) toast.error(t("crud_network_error"));
+      else
+        setCrudModal({
+          title: t("crud_error_title"),
+          message: p.message,
+          details: p.details,
+        });
     } finally {
       setIsDeleting(false);
     }
@@ -213,6 +223,14 @@ const MyRecipes = () => {
           </motion.div>
         )}
       </AnimatePresence>
+      <CrudErrorModal
+        open={crudModal != null}
+        title={crudModal?.title ?? ""}
+        message={crudModal?.message ?? ""}
+        details={crudModal?.details}
+        onClose={() => setCrudModal(null)}
+        closeLabel={t("close")}
+      />
     </ClientLayout>
   );
 };

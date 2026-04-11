@@ -1,6 +1,3 @@
-import app from "./RouteConfig.js";
-import BetterSqlite3 from "better-sqlite3";
-import { DB_PATH } from "../database/rbacBootstrap.js";
 import {
   authenticateJwt,
   attachRbac,
@@ -8,14 +5,11 @@ import {
   requireAnyPermission,
 } from "../middleware/authMiddleware.js";
 import { getEffectivePermissions } from "../services/rbacService.js";
-
-function openAdminDb() {
-  return new BetterSqlite3(DB_PATH);
-}
+import { getPool, qAll, qGet, qRun } from "../database/mysqlPool.js";
 
 const auth = [authenticateJwt, attachRbac];
 
-const AdminRoutes = () => {
+export function registerAdminRoutes(app) {
   app.get("/api/admin/me", ...auth, (req, res) => {
     res.json({
       id: req.userId,
@@ -28,25 +22,22 @@ const AdminRoutes = () => {
     "/api/admin/stats",
     ...auth,
     requirePermission("admin.dashboard"),
-    (req, res) => {
-      const db = openAdminDb();
+    async (req, res) => {
       try {
-        const recipes = db.prepare(`SELECT COUNT(*) as c FROM recipes`).get().c;
+        const recipesRow = await qGet(`SELECT COUNT(*) AS c FROM recipes`);
+        const recipes = Number(recipesRow?.c ?? 0);
         const canSeeUsers =
-          req.userRole === "super_admin" ||
-          req.userPermissions?.includes("admin.users.view");
+          req.userRole === "super_admin" || req.userPermissions?.includes("admin.users.view");
         const payload = { recipes };
         if (canSeeUsers) {
-          const users = db.prepare(`SELECT COUNT(*) as c FROM users`).get().c;
-          res.json({ ...payload, users });
+          const usersRow = await qGet(`SELECT COUNT(*) AS c FROM users`);
+          res.json({ ...payload, users: Number(usersRow?.c ?? 0) });
         } else {
           res.json(payload);
         }
       } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Failed to load stats" });
-      } finally {
-        db.close();
       }
     }
   );
@@ -55,23 +46,18 @@ const AdminRoutes = () => {
     "/api/admin/users",
     ...auth,
     requirePermission("admin.users.view"),
-    (req, res) => {
-      const db = openAdminDb();
+    async (req, res) => {
       try {
-        const rows = db
-          .prepare(
-            `SELECT u.id, u.username, u.email, u.role_id, r.slug AS role, r.name AS role_name
-             FROM users u
-             JOIN roles r ON u.role_id = r.id
-             ORDER BY u.id`
-          )
-          .all();
+        const rows = await qAll(
+          `SELECT u.id, u.username, u.email, u.role_id, r.slug AS role, r.name AS role_name
+           FROM users u
+           JOIN roles r ON u.role_id = r.id
+           ORDER BY u.id`
+        );
         res.json(rows);
       } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Failed to list users" });
-      } finally {
-        db.close();
       }
     }
   );
@@ -80,50 +66,40 @@ const AdminRoutes = () => {
     "/api/admin/roles",
     ...auth,
     requirePermission("admin.users.view"),
-    (req, res) => {
-      const db = openAdminDb();
+    async (req, res) => {
       try {
-        const rows = db
-          .prepare(`SELECT id, slug, name FROM roles ORDER BY id`)
-          .all();
+        const rows = await qAll(`SELECT id, slug, name FROM roles ORDER BY id`);
         res.json(rows);
       } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Failed to list roles" });
-      } finally {
-        db.close();
       }
     }
   );
 
-  /** Roles with their default permissions (read-only reference for admins). */
   app.get(
     "/api/admin/rbac-overview",
     ...auth,
     requirePermission("admin.users.view"),
-    (req, res) => {
-      const db = openAdminDb();
+    async (req, res) => {
       try {
-        const roles = db
-          .prepare(`SELECT id, slug, name FROM roles ORDER BY id`)
-          .all();
-        const permStmt = db.prepare(
-          `SELECT p.id, p.slug, p.description, p.resource
-           FROM permissions p
-           INNER JOIN role_permissions rp ON rp.permission_id = p.id
-           WHERE rp.role_id = ?
-           ORDER BY p.id`
-        );
-        const withPerms = roles.map((r) => ({
-          ...r,
-          permissions: permStmt.all(r.id),
-        }));
+        const roles = await qAll(`SELECT id, slug, name FROM roles ORDER BY id`);
+        const withPerms = [];
+        for (const r of roles) {
+          const permissions = await qAll(
+            `SELECT p.id, p.slug, p.description, p.resource
+             FROM permissions p
+             INNER JOIN role_permissions rp ON rp.permission_id = p.id
+             WHERE rp.role_id = ?
+             ORDER BY p.id`,
+            [r.id]
+          );
+          withPerms.push({ ...r, permissions });
+        }
         res.json({ roles: withPerms });
       } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Failed to load RBAC overview" });
-      } finally {
-        db.close();
       }
     }
   );
@@ -132,20 +108,15 @@ const AdminRoutes = () => {
     "/api/admin/permissions",
     ...auth,
     requirePermission("admin.rbac.manage"),
-    (req, res) => {
-      const db = openAdminDb();
+    async (req, res) => {
       try {
-        const rows = db
-          .prepare(
-            `SELECT id, slug, description, resource FROM permissions ORDER BY id`
-          )
-          .all();
+        const rows = await qAll(
+          `SELECT id, slug, description, resource FROM permissions ORDER BY id`
+        );
         res.json(rows);
       } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Failed to list permissions" });
-      } finally {
-        db.close();
       }
     }
   );
@@ -154,19 +125,17 @@ const AdminRoutes = () => {
     "/api/admin/users/:id/permissions",
     ...auth,
     requirePermission("admin.rbac.manage"),
-    (req, res) => {
+    async (req, res) => {
       const targetId = Number(req.params.id);
       if (!Number.isFinite(targetId)) {
         return res.status(400).json({ error: "Invalid user id" });
       }
-      const db = openAdminDb();
       try {
-        const row = db
-          .prepare(
-            `SELECT u.id, u.role_id, r.slug AS role_slug FROM users u
-             JOIN roles r ON u.role_id = r.id WHERE u.id = ?`
-          )
-          .get(targetId);
+        const row = await qGet(
+          `SELECT u.id, u.role_id, r.slug AS role_slug FROM users u
+           JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+          [targetId]
+        );
         if (!row) {
           return res.status(404).json({ error: "User not found" });
         }
@@ -175,25 +144,23 @@ const AdminRoutes = () => {
           return res.status(403).json({ error: "Forbidden" });
         }
 
-        const rolePerms = db
-          .prepare(
-            `SELECT p.slug FROM permissions p
-             INNER JOIN role_permissions rp ON rp.permission_id = p.id
-             WHERE rp.role_id = ?`
-          )
-          .all(row.role_id)
-          .map((r) => r.slug);
+        const rolePermsRows = await qAll(
+          `SELECT p.slug FROM permissions p
+           INNER JOIN role_permissions rp ON rp.permission_id = p.id
+           WHERE rp.role_id = ?`,
+          [row.role_id]
+        );
+        const rolePerms = rolePermsRows.map((r) => r.slug);
 
-        const overrides = db
-          .prepare(
-            `SELECT p.id AS permission_id, p.slug, up.granted
-             FROM user_permissions up
-             JOIN permissions p ON p.id = up.permission_id
-             WHERE up.user_id = ?`
-          )
-          .all(targetId);
+        const overrides = await qAll(
+          `SELECT p.id AS permission_id, p.slug, up.granted
+           FROM user_permissions up
+           JOIN permissions p ON p.id = up.permission_id
+           WHERE up.user_id = ?`,
+          [targetId]
+        );
 
-        const effective = getEffectivePermissions(targetId);
+        const effective = await getEffectivePermissions(targetId);
         res.json({
           userId: targetId,
           roleId: row.role_id,
@@ -205,8 +172,6 @@ const AdminRoutes = () => {
       } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Failed to load user permissions" });
-      } finally {
-        db.close();
       }
     }
   );
@@ -215,21 +180,19 @@ const AdminRoutes = () => {
     "/api/admin/users/:id/role",
     ...auth,
     requireAnyPermission("admin.users.edit", "admin.rbac.manage"),
-    (req, res) => {
+    async (req, res) => {
       const targetId = Number(req.params.id);
       const roleId = Number(req.body?.roleId);
       if (!Number.isFinite(targetId) || !Number.isFinite(roleId)) {
         return res.status(400).json({ error: "Invalid user id or roleId" });
       }
 
-      const db = openAdminDb();
       try {
-        const target = db
-          .prepare(
-            `SELECT u.id, u.role_id, r.slug FROM users u
-             JOIN roles r ON u.role_id = r.id WHERE u.id = ?`
-          )
-          .get(targetId);
+        const target = await qGet(
+          `SELECT u.id, u.role_id, r.slug FROM users u
+           JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+          [targetId]
+        );
         if (!target) {
           return res.status(404).json({ error: "User not found" });
         }
@@ -238,7 +201,7 @@ const AdminRoutes = () => {
           return res.status(403).json({ error: "Forbidden" });
         }
 
-        const newRole = db.prepare(`SELECT id, slug FROM roles WHERE id = ?`).get(roleId);
+        const newRole = await qGet(`SELECT id, slug FROM roles WHERE id = ?`, [roleId]);
         if (!newRole) {
           return res.status(400).json({ error: "Invalid role" });
         }
@@ -250,29 +213,20 @@ const AdminRoutes = () => {
         }
 
         if (target.slug === "super_admin" && newRole.slug !== "super_admin") {
-          const superCount = db
-            .prepare(
-              `SELECT COUNT(*) as c FROM users u
-               JOIN roles r ON u.role_id = r.id WHERE r.slug = 'super_admin'`
-            )
-            .get().c;
-          if (superCount <= 1) {
-            return res
-              .status(400)
-              .json({ error: "Cannot remove the last super_admin" });
+          const cntRow = await qGet(
+            `SELECT COUNT(*) AS c FROM users u
+             JOIN roles r ON u.role_id = r.id WHERE r.slug = 'super_admin'`
+          );
+          if (Number(cntRow?.c ?? 0) <= 1) {
+            return res.status(400).json({ error: "Cannot remove the last super_admin" });
           }
         }
 
-        db.prepare(`UPDATE users SET role_id = ? WHERE id = ?`).run(
-          roleId,
-          targetId
-        );
+        await qRun(`UPDATE users SET role_id = ? WHERE id = ?`, [roleId, targetId]);
         res.json({ ok: true, roleId: newRole.id, roleSlug: newRole.slug });
       } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Failed to update role" });
-      } finally {
-        db.close();
       }
     }
   );
@@ -281,7 +235,7 @@ const AdminRoutes = () => {
     "/api/admin/users/:id/permissions",
     ...auth,
     requirePermission("admin.rbac.manage"),
-    (req, res) => {
+    async (req, res) => {
       const targetId = Number(req.params.id);
       const { overrides } = req.body || {};
       if (!Number.isFinite(targetId)) {
@@ -291,44 +245,39 @@ const AdminRoutes = () => {
         return res.status(400).json({ error: "overrides must be an array" });
       }
 
-      const db = openAdminDb();
-      try {
-        const target = db
-          .prepare(
-            `SELECT r.slug FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`
-          )
-          .get(targetId);
-        if (!target) {
-          return res.status(404).json({ error: "User not found" });
-        }
-        if (target.slug === "super_admin" && req.userRole !== "super_admin") {
-          return res.status(403).json({ error: "Forbidden" });
-        }
+      const target = await qGet(
+        `SELECT r.slug FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+        [targetId]
+      );
+      if (!target) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      if (target.slug === "super_admin" && req.userRole !== "super_admin") {
+        return res.status(403).json({ error: "Forbidden" });
+      }
 
-        const run = db.transaction(() => {
-          db.prepare(`DELETE FROM user_permissions WHERE user_id = ?`).run(
-            targetId
-          );
-          const ins = db.prepare(
-            `INSERT INTO user_permissions (user_id, permission_id, granted) VALUES (?,?,?)`
-          );
-          for (const o of overrides) {
-            const pid = Number(o.permissionId);
-            const granted = o.granted === true ? 1 : 0;
-            if (!Number.isFinite(pid)) continue;
-            ins.run(targetId, pid, granted);
-          }
-        });
-        run();
-        res.json({ ok: true, effective: getEffectivePermissions(targetId) });
+      const pool = getPool();
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        await conn.execute(`DELETE FROM user_permissions WHERE user_id = ?`, [targetId]);
+        const insSql = `INSERT INTO user_permissions (user_id, permission_id, granted) VALUES (?,?,?)`;
+        for (const o of overrides) {
+          const pid = Number(o.permissionId);
+          const granted = o.granted === true ? 1 : 0;
+          if (!Number.isFinite(pid)) continue;
+          await conn.execute(insSql, [targetId, pid, granted]);
+        }
+        await conn.commit();
+        const effective = await getEffectivePermissions(targetId);
+        res.json({ ok: true, effective });
       } catch (e) {
+        await conn.rollback();
         console.error(e);
         res.status(500).json({ error: "Failed to save permission overrides" });
       } finally {
-        db.close();
+        conn.release();
       }
     }
   );
-};
-
-export default AdminRoutes;
+}

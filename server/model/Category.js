@@ -29,10 +29,12 @@ class Category {
 
           // Insert user data into the database
           try {
-               await this.db.db.run(`INSERT INTO users (username, email, password) VALUES (?, ?, ?)`,
-                    [this.data.username, this.data.email, this.data.password], (err) => {
-                         if (err) console.error(err);
-                    });
+               await this.init();
+               await this.db.run(`INSERT INTO users (username, email, password) VALUES (?, ?, ?)`, [
+                    this.data.username,
+                    this.data.email,
+                    this.data.password,
+               ]);
           } catch (error) {
                console.error("Error signing up user:", error);
                throw new Error(`Could not sign up user: ${error}`);
@@ -42,7 +44,8 @@ class Category {
      // Method to get all categories
      async getAll() {
           try {
-               const categories = await this.db.db.all(`SELECT * FROM categories`);
+               await this.init();
+               const categories = await this.db.all(`SELECT * FROM categories`);
                return categories;
           } catch (error) {
                console.error("Error getting categories:", error);
@@ -53,7 +56,8 @@ class Category {
      // Method to get a user by ID
      async getById(id) {
           try {
-               const category = await this.db.db.get(`SELECT * FROM categories WHERE id = ?`, [id]);
+               await this.init();
+               const category = await this.db.get(`SELECT * FROM categories WHERE id = ?`, [id]);
                return category;
           } catch (error) {
                console.error("Error getting category by id:", error);
@@ -64,7 +68,7 @@ class Category {
      // Method to delete a user by ID
      async delete(id) {
           try {
-               await this.db.db.run(`DELETE FROM users WHERE id = ?`, [id]);
+               await this.db.run(`DELETE FROM users WHERE id = ?`, [id]);
           } catch (error) {
                console.error("Error deleting user by id:", error);
                throw new Error(`Could not delete user by id: ${error}`);
@@ -74,8 +78,12 @@ class Category {
      // Method to update user information
      async updateUser(username, email, id) {
           try {
-               await this.db.db.run("UPDATE users SET username = ?, email = ? WHERE id = ?",
-                    [username, email, id], err => console.error(`Error on the SQL request: ${err}`));
+               await this.init();
+               await this.db.run("UPDATE users SET username = ?, email = ? WHERE id = ?", [
+                    username,
+                    email,
+                    id,
+               ]);
           } catch (error) {
                console.error(`Error updating user: ${error}`);
                throw new Error(`Couldn't update user: ${error}`);
@@ -85,7 +93,7 @@ class Category {
      // Method for user login
      async login(email, password) {
           try {
-               const user = await this.db.db.get(`SELECT * FROM users WHERE email = ?`, [email]);
+               const user = await this.db.get(`SELECT * FROM users WHERE email = ?`, [email]);
 
                if (!user) {
                     throw new Error('User  not found');
@@ -107,7 +115,8 @@ class Category {
 
      async topFiveCategories(){
           try {
-               const topFive = await this.db.db.all("SELECT COUNT(*) as total_recipes_by_category , c.name ,c.id FROM recipes r INNER JOIN categories c ON c.id=r.category_id GROUP BY category_id ORDER BY total_recipes_by_category DESC LIMIT 5")
+               await this.init();
+               const topFive = await this.db.all("SELECT COUNT(*) AS total_recipes_by_category, c.name, c.id FROM recipes r INNER JOIN categories c ON c.id=r.category_id GROUP BY c.id, c.name ORDER BY total_recipes_by_category DESC LIMIT 5")
                return topFive
           } catch (error) {
                throw new Error(`Error on top 5 categories, exception : ${error}`);

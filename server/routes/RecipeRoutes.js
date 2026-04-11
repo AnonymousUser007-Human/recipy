@@ -1,10 +1,8 @@
 import multer from "multer";
-import app from "./RouteConfig.js";
 import path from "path";
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 import Recipe from "../model/Recipe.js";
-import express from "express";
 import fs from "fs";
 import { v4 as uuidv4 } from 'uuid'; // Import uuid for generating random names
 
@@ -26,7 +24,7 @@ const upload = multer({ storage: storage });
 const recipe = new Recipe();
 await recipe.init();
 
-const RecipeRoutes = () => {
+export function registerRecipeRoutes(app) {
      // Serve images
      app.get('/api/images/:imageUrl', (req, res) => {
           const imageUrl = req.params.imageUrl;
@@ -61,6 +59,17 @@ const RecipeRoutes = () => {
           } catch (error) {
                console.error("Error creating recipe:", error);
                res.status(500).json({ error: `Failed to create recipe: ${error.message}` });
+          }
+     });
+
+     app.get("/api/recipe/tags/search", async (req, res) => {
+          try {
+               const q = String(req.query.q ?? "").trim();
+               const rows = await recipe.searchTags(q);
+               res.status(200).json({ tags: rows });
+          } catch (error) {
+               console.error("tag search:", error);
+               res.status(500).json({ error: "Failed to search tags" });
           }
      });
 
@@ -200,6 +209,4 @@ const RecipeRoutes = () => {
 
      })
 
-};
-
-export default RecipeRoutes;
+}

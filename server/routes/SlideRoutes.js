@@ -1,6 +1,4 @@
-import app from "./RouteConfig.js"
-
-const SlideRoutes = () => {
+export function registerSlideRoutes(app) {
      const slides = [
           {
                src: '/src/assets/img/me.jpg',
@@ -25,5 +23,3 @@ const SlideRoutes = () => {
           res.json(slides);
      });
 }
-
-export default SlideRoutes;

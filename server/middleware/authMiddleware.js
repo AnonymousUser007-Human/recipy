@@ -20,10 +20,10 @@ export function authenticateJwt(req, res, next) {
 }
 
 /** Loads role + permissions onto req after JWT */
-export function attachRbac(req, res, next) {
+export async function attachRbac(req, res, next) {
   try {
-    req.userRole = getUserRoleSlug(req.userId);
-    req.userPermissions = getEffectivePermissions(req.userId);
+    req.userRole = await getUserRoleSlug(req.userId);
+    req.userPermissions = await getEffectivePermissions(req.userId);
     next();
   } catch (e) {
     console.error(e);

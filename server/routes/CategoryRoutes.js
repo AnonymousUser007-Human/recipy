@@ -1,4 +1,3 @@
-import app from "./RouteConfig.js";
 import Category from "../model/Category.js";
 import Database from "../database/Database.js";
 
@@ -8,7 +7,7 @@ await db.connect();
 const category = new Category(); // Pass the db instance to the constructor
 await category.init()
 
-const CategoryRoutes = () => {
+export function registerCategoryRoutes(app) {
      app.get("/api/category", async (req, res) => {
           try {
                const categories = await category.getAll();
@@ -46,6 +45,4 @@ const CategoryRoutes = () => {
 
      })
 
-};
-
-export default CategoryRoutes;
+}

@@ -1,10 +1,9 @@
 import Like from "../model/Like.js";
-import app from "./RouteConfig.js";
 
 const like = new Like();
 await like.init();
 
-const LikeRoutes = () => {
+export function registerLikeRoutes(app) {
      // Get all likes
      app.get("/api/like", async (req, res) => {
           try {
@@ -26,6 +25,4 @@ const LikeRoutes = () => {
                res.status(500).json({ message: `No liked or unliked due to: ${error.message}` });
           }
      });
-};
-
-export default LikeRoutes;
+}

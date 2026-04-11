@@ -1,13 +1,13 @@
 import User from "../model/User.js";
-import app from "./RouteConfig.js";
 import Joi from "joi";
+import bcrypt from "bcrypt";
 import {
   authenticateJwt,
   attachRbac,
   requirePermission,
 } from "../middleware/authMiddleware.js";
-import BetterSqlite3 from "better-sqlite3";
-import { DB_PATH } from "../database/rbacBootstrap.js";
+import { purgeUserAccount } from "../services/accountService.js";
+import { qGet } from "../database/mysqlPool.js";
 import {
   createRawToken,
   getUserIdByEmail,
@@ -26,7 +26,7 @@ function sanitizeUser(u) {
   return rest;
 }
 
-const UserRoutes = () => {
+export function registerUserRoutes(app) {
   app.get(
     "/api/user",
     authenticateJwt,
@@ -95,6 +95,118 @@ const UserRoutes = () => {
     }
   });
 
+  /** Update profile for the authenticated user only. */
+  app.put("/api/user/me", authenticateJwt, attachRbac, async (req, res) => {
+    const schema = Joi.object({
+      username: Joi.string()
+        .min(3)
+        .max(30)
+        .required()
+        .custom((value, helpers) => {
+          if (!/^[a-zA-Z0-9 ]*$/.test(value)) {
+            return helpers.error("any.invalid", {
+              message: "Username can only contain letters, numbers, and spaces.",
+            });
+          }
+          return value;
+        }),
+      email: Joi.string().email().required(),
+    });
+    const { error, value } = schema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ error: "validation_error", details: error.details });
+    }
+    try {
+      const u = new User();
+      await u.init();
+      await u.updateUser(value.username, value.email, req.userId);
+      res.status(200).json({
+        message: "Profile updated",
+        userUpdated: true,
+        username: value.username,
+        email: value.email,
+        id: req.userId,
+      });
+    } catch (err) {
+      console.error("PUT /api/user/me:", err);
+      res.status(500).json({ error: "Failed to update profile" });
+    }
+  });
+
+  /** Change password (requires current password). */
+  app.patch("/api/user/me/password", authenticateJwt, attachRbac, async (req, res) => {
+    const schema = Joi.object({
+      currentPassword: Joi.string().required(),
+      newPassword: Joi.string().min(8).required(),
+    });
+    const { error, value } = schema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ error: "validation_error", details: error.details });
+    }
+    try {
+      const u = new User();
+      await u.init();
+      const row = await u.getById(req.userId);
+      if (!row?.password) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      const match = await bcrypt.compare(value.currentPassword, row.password);
+      if (!match) {
+        return res.status(401).json({ error: "invalid_current_password" });
+      }
+      if (value.currentPassword === value.newPassword) {
+        return res.status(400).json({ error: "new_password_must_differ" });
+      }
+      await u.updatePasswordById(req.userId, value.newPassword);
+      res.json({ ok: true, message: "Password updated" });
+    } catch (err) {
+      console.error("PATCH /api/user/me/password:", err);
+      res.status(500).json({ error: "Failed to update password" });
+    }
+  });
+
+  /**
+   * Delete own account and all related data (recipes, likes, tokens, overrides).
+   * Requires password confirmation. Same last-super_admin rule as admin delete.
+   */
+  app.delete("/api/user/me", authenticateJwt, attachRbac, async (req, res) => {
+    const schema = Joi.object({
+      password: Joi.string().required(),
+    });
+    const { error, value } = schema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ error: "validation_error", details: error.details });
+    }
+    const row = await qGet(
+      `SELECT u.password, r.slug FROM users u
+       JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+      [req.userId]
+    );
+    if (!row) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    const match = await bcrypt.compare(value.password, row.password);
+    if (!match) {
+      return res.status(401).json({ error: "invalid_password" });
+    }
+    if (row.slug === "super_admin") {
+      const cnt = await qGet(
+        `SELECT COUNT(*) AS c FROM users u
+         JOIN roles r ON u.role_id = r.id WHERE r.slug = 'super_admin'`
+      );
+      if (Number(cnt?.c ?? 0) <= 1) {
+        return res.status(400).json({ error: "cannot_delete_last_super_admin" });
+      }
+    }
+    try {
+      await purgeUserAccount(req.userId);
+      res.json({ ok: true, message: "Account deleted" });
+    } catch (err) {
+      console.error("DELETE /api/user/me:", err);
+      res.status(500).json({ error: "Failed to delete account" });
+    }
+  });
+
   app.get("/api/user/me", authenticateJwt, attachRbac, async (req, res) => {
     try {
       const u = new User();
@@ -140,35 +252,25 @@ const UserRoutes = () => {
       if (!Number.isFinite(userId)) {
         return res.status(400).json({ message: "Invalid user id" });
       }
-      const db = new BetterSqlite3(DB_PATH);
-      try {
-        const row = db
-          .prepare(
-            `SELECT r.slug FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`
-          )
-          .get(userId);
-        if (!row) {
-          return res.status(404).json({ message: "User not found" });
+      const row = await qGet(
+        `SELECT r.slug FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+        [userId]
+      );
+      if (!row) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      if (row.slug === "super_admin") {
+        const cntRow = await qGet(
+          `SELECT COUNT(*) AS c FROM users u
+           JOIN roles r ON u.role_id = r.id WHERE r.slug = 'super_admin'`
+        );
+        if (Number(cntRow?.c ?? 0) <= 1) {
+          return res.status(400).json({ message: "Cannot delete the last super_admin" });
         }
-        if (row.slug === "super_admin") {
-          const superCount = db
-            .prepare(
-              `SELECT COUNT(*) as c FROM users u
-               JOIN roles r ON u.role_id = r.id WHERE r.slug = 'super_admin'`
-            )
-            .get().c;
-          if (superCount <= 1) {
-            return res
-              .status(400)
-              .json({ message: "Cannot delete the last super_admin" });
-          }
-        }
-      } finally {
-        db.close();
       }
 
       try {
-        await user.delete(userId);
+        await purgeUserAccount(userId);
         res.status(200).json({ message: `User with ID ${userId} deleted successfully` });
       } catch (error) {
         console.error("Error deleting user:", error);
@@ -192,13 +294,13 @@ const UserRoutes = () => {
     };
 
     try {
-      const userId = getUserIdByEmail(email);
+      const userId = await getUserIdByEmail(email);
       if (!userId) {
         return res.status(200).json(generic);
       }
 
       const rawToken = createRawToken();
-      storeResetToken(userId, hashResetToken(rawToken), Date.now() + TOKEN_TTL_MS);
+      await storeResetToken(userId, hashResetToken(rawToken), Date.now() + TOKEN_TTL_MS);
 
       const uModel = new User();
       await uModel.init();
@@ -243,7 +345,7 @@ const UserRoutes = () => {
     }
     const { token, password } = value;
     try {
-      const userId = consumeResetToken(token);
+      const userId = await consumeResetToken(token);
       if (!userId) {
         return res.status(400).json({
           ok: false,
@@ -295,6 +397,4 @@ const UserRoutes = () => {
       return res.status(500).json({ error: `Internal Server Error : ${error}` });
     }
   });
-};
-
-export default UserRoutes;
+}

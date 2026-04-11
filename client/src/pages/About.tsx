@@ -1,10 +1,8 @@
 import ClientLayout from "../layout/ClientLayout";
-import CEO from "../assets/img/CEO.jpg";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
-import { Search, Bookmark, Share2, UtensilsCrossed, X } from "lucide-react";
-import { Linkedin } from "react-bootstrap-icons";
-import { InstagramOutlined, LinkedinOutlined, TwitchOutlined, TwitterOutlined } from "@ant-design/icons";
+import { Search, Bookmark, Share2, UtensilsCrossed } from "lucide-react";
+import { InstagramOutlined, LinkedinOutlined, TwitterOutlined } from "@ant-design/icons";
 
 const About = () => {
   const { t } = useTranslation();
@@ -16,13 +14,13 @@ const About = () => {
     { icon: UtensilsCrossed, text: t("about_.feature4") },
   ];
 
-  const roles = [
-    { label: t("about_.founder"), tone: "bg-primary/10 text-primary ring-1 ring-primary/15" },
-    { label: t("about_.headOfContent"), tone: "bg-amber-50 text-amber-950 ring-1 ring-amber-200/80" },
-    { label: t("about_.leadDeveloper"), tone: "bg-stone-100 text-stone-800 ring-1 ring-stone-200" },
-    { label: t("about_.communityManager"), tone: "bg-violet-50 text-violet-950 ring-1 ring-violet-200/80" },
-    { label: t("about_.marketingSpecialist"), tone: "bg-rose-50 text-rose-950 ring-1 ring-rose-200/80" },
-  ];
+  // const roles = [
+  //   { label: t("about_.founder"), tone: "bg-primary/10 text-primary ring-1 ring-primary/15" },
+  //   { label: t("about_.headOfContent"), tone: "bg-amber-50 text-amber-950 ring-1 ring-amber-200/80" },
+  //   { label: t("about_.leadDeveloper"), tone: "bg-stone-100 text-stone-800 ring-1 ring-stone-200" },
+  //   { label: t("about_.communityManager"), tone: "bg-violet-50 text-violet-950 ring-1 ring-violet-200/80" },
+  //   { label: t("about_.marketingSpecialist"), tone: "bg-rose-50 text-rose-950 ring-1 ring-rose-200/80" },
+  // ];
 
   return (
     <ClientLayout>

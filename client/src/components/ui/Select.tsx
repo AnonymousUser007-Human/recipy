@@ -44,10 +44,12 @@ function valuesEqual(a: unknown, b: unknown): boolean {
 
 function emitChange(
   onChange: SelectHTMLAttributes<HTMLSelectElement>["onChange"],
-  value: string
+  value: string,
+  /** Must match real <select> so consumers can use e.target.name (e.g. recipe form). */
+  fieldName?: string
 ) {
   if (!onChange) return;
-  const t = { value } as unknown as HTMLSelectElement;
+  const t = { value, name: fieldName ?? "" } as unknown as HTMLSelectElement;
   onChange({ target: t, currentTarget: t } as ChangeEvent<HTMLSelectElement>);
 }
 
@@ -169,7 +171,7 @@ const CustomSelect = forwardRef<
 
   const pickOption = (opt: SelectOption) => {
     if (opt.disabled) return;
-    emitChange(onChange, String(opt.value));
+    emitChange(onChange, String(opt.value), name);
     setOpen(false);
     triggerBox.current.el?.focus();
   };

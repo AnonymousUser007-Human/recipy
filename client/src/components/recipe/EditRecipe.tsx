@@ -13,6 +13,9 @@ import { Textarea } from '../ui/Textarea';
 import { HiddenField } from '../ui/HiddenField';
 import { FileInput } from '../ui/FileInput';
 import { Switch } from '../ui/Switch';
+import { parseCrudError } from '../../api/crudError';
+import { CrudErrorModal } from '../ui/CrudErrorModal';
+import { TagAutocomplete } from '../ui/TagAutocomplete';
 
 const fieldClass = 'py-2.5 text-sm placeholder:text-muted';
 const ingredientLabelClass = 'my-1 text-xs text-muted';
@@ -71,6 +74,7 @@ const EditRecipe: React.FC = () => {
      });
 
      const [showOtherCategoryInput, setShowOtherCategoryInput] = useState(false);
+     const [crudModal, setCrudModal] = useState<{ title: string; message: string; details?: unknown } | null>(null);
 
      const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
           const { name, value } = e.target;
@@ -115,12 +119,6 @@ const EditRecipe: React.FC = () => {
           setRecipe({ ...recipe, instructions: newInstructions });
      };
 
-     const handleTagsChange = (e: ChangeEvent<HTMLInputElement>) => {
-          const tagNames = e.target.value.split(',').map(tag => tag.trim());
-          const newTags = tagNames.map((name) => ({ id: recipe.tags[0].id, name })); // Create an array of tag objects with numeric ids
-          setRecipe({ ...recipe, tags: newTags }); // Assign the correctly structured tags
-     };
-
      const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
           e.preventDefault();
 
@@ -146,7 +144,9 @@ const EditRecipe: React.FC = () => {
                }
           } catch (error) {
                console.error('Error updating recipe:', error);
-               toast.error(t('toast_recipe_update_failed'));
+               const p = parseCrudError(error, t("toast_recipe_update_failed"));
+               if (!p.hasResponse) toast.error(t("crud_network_error"));
+               else setCrudModal({ title: t("crud_error_title"), message: p.message, details: p.details });
           }
      };
 
@@ -179,7 +179,9 @@ const EditRecipe: React.FC = () => {
                }
           } catch (error) {
                console.error('Error uploading image:', error);
-               toast.error(t('toast_recipe_image_failed'));
+               const p = parseCrudError(error, t("toast_recipe_image_failed"));
+               if (!p.hasResponse) toast.error(t("crud_network_error"));
+               else setCrudModal({ title: t("crud_error_title"), message: p.message, details: p.details });
           }
      };
 
@@ -380,14 +382,24 @@ const EditRecipe: React.FC = () => {
                                    />
                               )}
                          </div>
-                         <Input
-                              label={t('tags')}
-                              type="text"
-                              name="tags"
-                              value={recipe.tags.map((tag) => tag.name).join(', ')}
-                              onChange={handleTagsChange}
-                              className={fieldClass}
-                              labelClassName="mb-2 block text-sm font-medium text-ink"
+                         <TagAutocomplete
+                              label={t("tags")}
+                              hint={t("tags_search_hint")}
+                              value={recipe.tags.filter((x) => x.name.trim()).map((x) => x.name)}
+                              onChange={(names) =>
+                                   setRecipe((prev) => ({
+                                        ...prev,
+                                        tags:
+                                             names.length > 0
+                                                  ? names.map((name) => {
+                                                             const old = prev.tags.find(
+                                                                  (o) => o.name.toLowerCase() === name.toLowerCase()
+                                                             );
+                                                             return old ?? { id: 0, name };
+                                                        })
+                                                  : [{ id: 0, name: "" }],
+                                   }))
+                              }
                          />
                          <button type="submit" className="w-full rounded-xl bg-primary py-3 font-semibold text-primary-foreground shadow-sm transition hover:opacity-95 sm:text-sm">
                               {t('update')}
@@ -412,6 +424,14 @@ const EditRecipe: React.FC = () => {
                               </div>
                          </div>
                     </form>
+                    <CrudErrorModal
+                         open={crudModal != null}
+                         title={crudModal?.title ?? ""}
+                         message={crudModal?.message ?? ""}
+                         details={crudModal?.details}
+                         onClose={() => setCrudModal(null)}
+                         closeLabel={t("close")}
+                    />
                </motion.div>
           </ClientLayout>
      );

@@ -3,7 +3,6 @@ import ClientLayout from "../../layout/ClientLayout";
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { Modal, ModalBody, ModalFooter } from 'flowbite-react';
 import { motion } from 'framer-motion';
 import { Plus, Trash2 } from 'lucide-react';
 import VITE_API_URL from '../env/envKey';
@@ -13,6 +12,9 @@ import { Textarea } from '../ui/Textarea';
 import { HiddenField } from '../ui/HiddenField';
 import { FileInput } from '../ui/FileInput';
 import { Switch } from '../ui/Switch';
+import { parseCrudError } from '../../api/crudError';
+import { CrudErrorModal } from '../ui/CrudErrorModal';
+import { TagAutocomplete } from '../ui/TagAutocomplete';
 
 const fieldClass = 'py-2.5 text-sm placeholder:text-muted';
 const ingredientLabelClass = 'my-1 text-xs text-muted';
@@ -63,14 +65,13 @@ const Recipe: React.FC = () => {
           image: null,
           userId: sessionData.userdata.id,
      });
-     const [message, setMessage] = useState("");
-     const [error, setError] = useState("");
-     const [showModal, setShowModal] = useState(false);
+     const [crudModal, setCrudModal] = useState<{ title: string; message: string; details?: unknown } | null>(null);
      const [showOtherCategoryInput, setShowOtherCategoryInput] = useState(false);
 
      const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
           const { name, value } = e.target;
-          setRecipe({ ...recipe, [name]: value });
+          if (!name) return;
+          setRecipe((prev) => ({ ...prev, [name]: value }));
      };
 
      const handleIngredientNameChange = (index: number, value: string) => {
@@ -115,9 +116,8 @@ const Recipe: React.FC = () => {
           e.preventDefault();
 
           if (recipe.image == null) {
-               setError("no_file_uploaded");
-               setShowModal(true);
-               return; // Prevent further execution if there's no image
+               toast.error(t("crud_image_required"));
+               return;
           }
 
           try {
@@ -152,9 +152,6 @@ const Recipe: React.FC = () => {
                // console.log('Recipe created successfully:', response.data);
                if (response.data.recipeCreated) {
                     toast.success(t('toast_recipe_created'));
-                    setError("");
-                    setMessage("");
-                    setShowModal(false);
                     setRecipe({
                          title: '',
                          description: '',
@@ -174,7 +171,16 @@ const Recipe: React.FC = () => {
                }
           } catch (error) {
                console.error('Error creating recipe:', error);
-               toast.error(t('toast_recipe_create_failed'));
+               const p = parseCrudError(error, t("toast_recipe_create_failed"));
+               if (!p.hasResponse) {
+                    toast.error(t("crud_network_error"));
+               } else {
+                    setCrudModal({
+                         title: t("crud_error_title"),
+                         message: p.message,
+                         details: p.details,
+                    });
+               }
           }
      };
 
@@ -364,14 +370,11 @@ const Recipe: React.FC = () => {
                                    />
                               )}
                          </div>
-                         <Input
-                              label={t('tags')}
-                              type="text"
-                              name="tags"
-                              value={recipe.tags.join(', ')}
-                              onChange={(e) => setRecipe({ ...recipe, tags: e.target.value.split(', ') })}
-                              className={fieldClass}
-                              labelClassName="mb-2 block text-sm font-medium text-ink"
+                         <TagAutocomplete
+                              label={t("tags")}
+                              hint={t("tags_search_hint")}
+                              value={recipe.tags}
+                              onChange={(tags) => setRecipe((prev) => ({ ...prev, tags }))}
                          />
                          <FileInput
                               label="Image"
@@ -389,30 +392,14 @@ const Recipe: React.FC = () => {
                               {t('create_recipe')}
                          </button>
                     </form>
-                    {showModal && (
-                         <Modal
-                              show={showModal}
-                              size="md"
-                              onClose={() => setShowModal(false)}
-                              position='center'
-                         >
-                              <div className="rounded-xl bg-surface">
-                                   <ModalBody>
-                                        {error && <p className="font-medium text-red-600">{t(error)}</p>}
-                                        {message && <p className="font-medium text-green-700">{t(message)}</p>}
-                                   </ModalBody>
-                                   <ModalFooter>
-                                        <button
-                                             type="button"
-                                             className="btn-primary rounded-full px-6 py-2.5"
-                                             onClick={() => setShowModal(false)}
-                                        >
-                                             {t("close")}
-                                        </button>
-                                   </ModalFooter>
-                              </div>
-                         </Modal>
-                    )}
+                    <CrudErrorModal
+                         open={crudModal != null}
+                         title={crudModal?.title ?? ""}
+                         message={crudModal?.message ?? ""}
+                         details={crudModal?.details}
+                         onClose={() => setCrudModal(null)}
+                         closeLabel={t("close")}
+                    />
                </motion.div>
 
           </ClientLayout>

@@ -1,6 +1,5 @@
 import crypto from "crypto";
-import BetterSqlite3 from "better-sqlite3";
-import { DB_PATH } from "../database/rbacBootstrap.js";
+import { qAll, qGet, qRun } from "../database/mysqlPool.js";
 
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -15,55 +14,38 @@ export function createRawToken() {
 /**
  * @returns {number | null} user id
  */
-export function getUserIdByEmail(email) {
+export async function getUserIdByEmail(email) {
   const normalized = String(email).trim().toLowerCase();
   if (!normalized) return null;
-  const db = new BetterSqlite3(DB_PATH);
-  try {
-    const row = db
-      .prepare(`SELECT id FROM users WHERE LOWER(TRIM(email)) = ?`)
-      .get(normalized);
-    return row?.id ?? null;
-  } finally {
-    db.close();
-  }
+  const row = await qGet(`SELECT id FROM users WHERE LOWER(TRIM(email)) = ?`, [normalized]);
+  return row?.id ?? null;
 }
 
-export function storeResetToken(userId, tokenHash, expiresAtMs) {
-  const db = new BetterSqlite3(DB_PATH);
-  try {
-    db.prepare(`DELETE FROM password_reset_tokens WHERE user_id = ?`).run(userId);
-    db.prepare(
-      `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?,?,?)`
-    ).run(userId, tokenHash, expiresAtMs);
-  } finally {
-    db.close();
-  }
+export async function storeResetToken(userId, tokenHash, expiresAtMs) {
+  await qRun(`DELETE FROM password_reset_tokens WHERE user_id = ?`, [userId]);
+  await qRun(
+    `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?,?,?)`,
+    [userId, tokenHash, expiresAtMs]
+  );
 }
 
 /**
  * Validates token, deletes it (one-time), returns userId or null.
- * @returns {number | null}
+ * @returns {Promise<number | null>}
  */
-export function consumeResetToken(rawToken) {
+export async function consumeResetToken(rawToken) {
   const hash = hashResetToken(rawToken);
-  const db = new BetterSqlite3(DB_PATH);
-  try {
-    const row = db
-      .prepare(
-        `SELECT user_id, expires_at FROM password_reset_tokens WHERE token_hash = ?`
-      )
-      .get(hash);
-    if (!row) return null;
-    if (Date.now() > row.expires_at) {
-      db.prepare(`DELETE FROM password_reset_tokens WHERE token_hash = ?`).run(hash);
-      return null;
-    }
-    db.prepare(`DELETE FROM password_reset_tokens WHERE token_hash = ?`).run(hash);
-    return row.user_id;
-  } finally {
-    db.close();
+  const row = await qGet(
+    `SELECT user_id, expires_at FROM password_reset_tokens WHERE token_hash = ?`,
+    [hash]
+  );
+  if (!row) return null;
+  if (Date.now() > Number(row.expires_at)) {
+    await qRun(`DELETE FROM password_reset_tokens WHERE token_hash = ?`, [hash]);
+    return null;
   }
+  await qRun(`DELETE FROM password_reset_tokens WHERE token_hash = ?`, [hash]);
+  return row.user_id;
 }
 
 export { TOKEN_TTL_MS };

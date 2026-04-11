@@ -1,4 +1,4 @@
 import "dotenv/config";
 import { runRbacBootstrap } from "./database/rbacBootstrap.js";
 
-runRbacBootstrap();
+await runRbacBootstrap();

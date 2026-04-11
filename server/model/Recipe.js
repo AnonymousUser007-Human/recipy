@@ -37,6 +37,21 @@ class Recipe {
           await this.db.connect()
      }
 
+     /** Case-insensitive substring match; strips LIKE wildcards from the query for safety. */
+     async searchTags(query) {
+          await this.init();
+          const raw = String(query ?? "").trim().slice(0, 64);
+          if (!raw) return [];
+          const safe = raw.replace(/[%_\\]/g, "");
+          if (!safe) return [];
+          const pattern = `%${safe}%`;
+          const rows = await this.db.all(
+               `SELECT id, name FROM tags WHERE LOWER(name) LIKE ? ORDER BY name LIMIT 30`,
+               [pattern.toLowerCase()]
+          );
+          return rows;
+     }
+
      async store(data) {
           this.data = data;
           try {
@@ -45,12 +60,12 @@ class Recipe {
                // Check if category_id is null
                if (this.data.category_id == null) {
                     // Create a new category
-                    const newCategory = await this.db.db.run(`INSERT INTO categories (name) VALUES (?)`, [this.data.newCategory]);
+                    const newCategory = await this.db.run(`INSERT INTO categories (name) VALUES (?)`, [this.data.newCategory]);
                     this.data.category_id = newCategory.lastID; // Get the new category ID
                }
 
                // Insert recipe data into recipes table
-               const recipe = await this.db.db.run("INSERT INTO recipes (title, description, prep_time, cook_time, difficulty, image_url, userId, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+               const recipe = await this.db.run("INSERT INTO recipes (title, description, prep_time, cook_time, difficulty, image_url, userId, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     [this.data.title, this.data.description, this.data.prep_time, this.data.cook_time,
                     this.data.difficulty, this.data.image, this.data.userId, this.data.category_id]);
 
@@ -59,7 +74,7 @@ class Recipe {
                // Insert ingredients into ingredients table
                const ingredients = JSON.parse(this.data.ingredients);
                await Promise.all(ingredients.map(async (ingredient) => {
-                    await this.db.db.run(`INSERT INTO ingredients (recipe_id,name,quantity) VALUES (?,?,?)`,
+                    await this.db.run(`INSERT INTO ingredients (recipe_id,name,quantity) VALUES (?,?,?)`,
                          [recipeId, ingredient.name, ingredient.quantity]);
                }));
 
@@ -67,25 +82,25 @@ class Recipe {
                const instructions = JSON.parse(this.data.instructions);
                let index = 1;
                await Promise.all(instructions.map(async (instruction) => {
-                    await this.db.db.run(`INSERT INTO instructions (recipe_id, step_number, instruction_text) VALUES (?, ?, ?)`,
+                    await this.db.run(`INSERT INTO instructions (recipe_id, step_number, instruction_text) VALUES (?, ?, ?)`,
                          [recipeId, index++, instruction]);
                }));
 
                const tags = JSON.parse(this.data.tags);
                // Insert tags into tags table and then into recipe_tags table
                await Promise.all(tags.map(async (tag) => {
-                    const existingTag = await this.db.db.get(`SELECT * FROM tags WHERE name = ?`, [tag]);
+                    const existingTag = await this.db.get(`SELECT * FROM tags WHERE name = ?`, [tag]);
                     let tagId;
                     if (existingTag) {
                          tagId = existingTag.id;
                     } else {
-                         const newTag = await this.db.db.run(`INSERT INTO tags (name) VALUES (?)`, [tag]);
+                         const newTag = await this.db.run(`INSERT INTO tags (name) VALUES (?)`, [tag]);
                          tagId = newTag.lastID;
                     }
 
-                    const existingRecipeTag = await this.db.db.get(`SELECT * FROM recipe_tags WHERE recipe_id = ? AND tag_id = ?`, [recipeId, tagId]);
+                    const existingRecipeTag = await this.db.get(`SELECT * FROM recipe_tags WHERE recipe_id = ? AND tag_id = ?`, [recipeId, tagId]);
                     if (!existingRecipeTag) {
-                         await this.db.db.run(`INSERT INTO recipe_tags (recipe_id, tag_id) VALUES (?, ?)`, [recipeId, tagId]);
+                         await this.db.run(`INSERT INTO recipe_tags (recipe_id, tag_id) VALUES (?, ?)`, [recipeId, tagId]);
                     }
                }));
 
@@ -97,15 +112,16 @@ class Recipe {
 
      async getAll() {
           try {
-               const recipes = await this.db.db.all(`SELECT r.*,c.name as category,u.username as username FROM recipes r INNER JOIN categories c ON c.id=r.category_id INNER JOIN users u ON u.id=r.userId ORDER BY r.created_at DESC`);
+               await this.init();
+               const recipes = await this.db.all(`SELECT r.*,c.name as category,u.username as username FROM recipes r INNER JOIN categories c ON c.id=r.category_id INNER JOIN users u ON u.id=r.userId ORDER BY r.created_at DESC`);
                const result = await Promise.all(recipes.map(async recipe => {
 
-                    const ingredients = await this.db.db.all(`SELECT name,quantity FROM ingredients WHERE recipe_id = ?`, [recipe.id]);
-                    const instructions = await this.db.db.all(`SELECT instruction_text FROM instructions WHERE recipe_id = ? ORDER BY step_number`, [recipe.id]);
-                    const tags = await this.db.db.all(`SELECT T.name FROM tags T INNER JOIN recipe_tags RT ON T.id = RT.tag_id WHERE RT.recipe_id = ?`, [recipe.id]);
-                    const likes = await this.db.db.all("SELECT l.userId as userLikeId FROM likes l WHERE l.recipe_id = ? ", [recipe.id])
+                    const ingredients = await this.db.all(`SELECT name,quantity FROM ingredients WHERE recipe_id = ?`, [recipe.id]);
+                    const instructions = await this.db.all(`SELECT instruction_text FROM instructions WHERE recipe_id = ? ORDER BY step_number`, [recipe.id]);
+                    const tags = await this.db.all(`SELECT T.name FROM tags T INNER JOIN recipe_tags RT ON T.id = RT.tag_id WHERE RT.recipe_id = ?`, [recipe.id]);
+                    const likes = await this.db.all("SELECT l.userId as userLikeId FROM likes l WHERE l.recipe_id = ? ", [recipe.id])
 
-                    const likesByRecipe = await this.db.db.get(`SELECT COUNT(l.recipe_id) AS total_likes ,l.recipe_id as recipeId
+                    const likesByRecipe = await this.db.get(`SELECT COUNT(l.recipe_id) AS total_likes ,l.recipe_id as recipeId
       FROM likes l
       WHERE l.recipe_id = ?
       GROUP BY l.recipe_id`, [recipe.id]);
@@ -139,26 +155,27 @@ class Recipe {
 
      async getById(id) {
           try {
-               const recipe = await this.db.db.get(`SELECT r.*,c.name as category FROM recipes r INNER JOIN categories c ON c.id=r.category_id WHERE r.id = ? LIMIT 1`, [id]);
+               await this.init();
+               const recipe = await this.db.get(`SELECT r.*,c.name as category FROM recipes r INNER JOIN categories c ON c.id=r.category_id WHERE r.id = ? LIMIT 1`, [id]);
 
                if (!recipe) {
                     throw new Error(`Recipe not found with id ${id}`);
                }
 
-               const ingredients = await this.db.db.all(`
+               const ingredients = await this.db.all(`
       SELECT name, quantity
       FROM ingredients
       WHERE recipe_id = ?
     `, [id]);
 
-               const instructions = await this.db.db.all(`
+               const instructions = await this.db.all(`
       SELECT instruction_text
       FROM instructions
       WHERE recipe_id = ?
       ORDER BY step_number
     `, [id]);
 
-               const tags = await this.db.db.all(`
+               const tags = await this.db.all(`
       SELECT t.name, t.id as tagID
       FROM tags t
       INNER JOIN recipe_tags rt ON t.id = rt.tag_id
@@ -192,24 +209,24 @@ class Recipe {
                await this.init();
 
                // Update recipe data
-               await this.db.db.run(`UPDATE recipes SET title = ?, description = ?, prep_time = ?, cook_time = ?, difficulty = ? , category_id = ? WHERE id = ?`,
+               await this.db.run(`UPDATE recipes SET title = ?, description = ?, prep_time = ?, cook_time = ?, difficulty = ? , category_id = ? WHERE id = ?`,
                     [this.data.title, this.data.description, this.data.prep_time, this.data.cook_time,
                     this.data.difficulty, this.data.category_id, id]);
 
                // Update ingredients
                // Ensure ingredients is an array
                const ingredients = this.data.ingredients; // No JSON.parse needed here
-               await this.db.db.run(`DELETE FROM ingredients WHERE recipe_id = ?`, [id]);
+               await this.db.run(`DELETE FROM ingredients WHERE recipe_id = ?`, [id]);
                await Promise.all(ingredients.map(async (ingredient) => {
-                    await this.db.db.run(`INSERT INTO ingredients (recipe_id, name, quantity) VALUES (?, ?, ?)`,
+                    await this.db.run(`INSERT INTO ingredients (recipe_id, name, quantity) VALUES (?, ?, ?)`,
                          [id, ingredient.name, ingredient.quantity]);
                }));
                // Update instructions
                const instructions = this.data.instructions; // No JSON.parse needed here
-               await this.db.db.run(`DELETE FROM instructions WHERE recipe_id = ?`, [id]);
+               await this.db.run(`DELETE FROM instructions WHERE recipe_id = ?`, [id]);
                let index = 1;
                await Promise.all(instructions.map(async (instruction) => {
-                    await this.db.db.run(`INSERT INTO instructions (recipe_id, step_number, instruction_text) VALUES (?, ?, ?)`,
+                    await this.db.run(`INSERT INTO instructions (recipe_id, step_number, instruction_text) VALUES (?, ?, ?)`,
                          [id, index++, instruction]);
                }));
 
@@ -218,7 +235,7 @@ class Recipe {
                // const tag = this.data.tags[0];
                try {
                     console.log(`Updating tag with ID: ${tag.id}`); // Log before update
-                    await this.db.db.run("UPDATE tags SET name = ? WHERE id = ?", [tag.name, tag.id]);
+                    await this.db.run("UPDATE tags SET name = ? WHERE id = ?", [tag.name, tag.id]);
                } catch (error) {
                     console.error(`Error updating tag : ${tag.id}`, error);
                }
@@ -235,11 +252,11 @@ class Recipe {
      async delete(id) {
           try {
                await this.init();
-               await this.db.db.run(`DELETE FROM recipes WHERE id = ?`, [id]);
-               await this.db.db.run(`DELETE FROM ingredients WHERE recipe_id = ?`, [id]);
-               await this.db.db.run(`DELETE FROM instructions WHERE recipe_id = ?`, [id]);
-               await this.db.db.run(`DELETE FROM recipe_tags WHERE recipe_id = ?`, [id]);
-               await this.db.db.run(`DELETE FROM likes WHERE recipe_id = ?`, [id]);
+               await this.db.run(`DELETE FROM recipes WHERE id = ?`, [id]);
+               await this.db.run(`DELETE FROM ingredients WHERE recipe_id = ?`, [id]);
+               await this.db.run(`DELETE FROM instructions WHERE recipe_id = ?`, [id]);
+               await this.db.run(`DELETE FROM recipe_tags WHERE recipe_id = ?`, [id]);
+               await this.db.run(`DELETE FROM likes WHERE recipe_id = ?`, [id]);
 
           } catch (error) {
                console.error("Error deleting recipe:", error);
@@ -249,7 +266,8 @@ class Recipe {
 
      async recipesByUser(id) {
           try {
-               const recipes = await this.db.db.all(`SELECT r.*,c.name as category FROM recipes r INNER JOIN categories c ON c.id=r.category_id WHERE r.userId = ? ORDER BY r.created_at DESC`, [id]);
+               await this.init();
+               const recipes = await this.db.all(`SELECT r.*,c.name as category FROM recipes r INNER JOIN categories c ON c.id=r.category_id WHERE r.userId = ? ORDER BY r.created_at DESC`, [id]);
 
                if (!recipes) {
                     throw new Error(`Recipe not found with userId ${id}`);
@@ -263,15 +281,16 @@ class Recipe {
 
      async recipesByCategory(id) {
           try {
-               const recipes = await this.db.db.all(`SELECT r.*,c.name as category,u.username as username FROM recipes r INNER JOIN categories c ON c.id=r.category_id INNER JOIN users u ON u.id=r.userId WHERE r.category_id = ? ORDER BY r.created_at DESC`, [id]);
+               await this.init();
+               const recipes = await this.db.all(`SELECT r.*,c.name as category,u.username as username FROM recipes r INNER JOIN categories c ON c.id=r.category_id INNER JOIN users u ON u.id=r.userId WHERE r.category_id = ? ORDER BY r.created_at DESC`, [id]);
                const result = await Promise.all(recipes.map(async recipe => {
 
-                    const ingredients = await this.db.db.all(`SELECT name,quantity FROM ingredients WHERE recipe_id = ?`, [recipe.id]);
-                    const instructions = await this.db.db.all(`SELECT instruction_text FROM instructions WHERE recipe_id = ? ORDER BY step_number`, [recipe.id]);
-                    const tags = await this.db.db.all(`SELECT T.name FROM tags T INNER JOIN recipe_tags RT ON T.id = RT.tag_id WHERE RT.recipe_id = ?`, [recipe.id]);
-                    const likes = await this.db.db.all("SELECT l.userId as userLikeId FROM likes l WHERE l.recipe_id = ? ", [recipe.id])
+                    const ingredients = await this.db.all(`SELECT name,quantity FROM ingredients WHERE recipe_id = ?`, [recipe.id]);
+                    const instructions = await this.db.all(`SELECT instruction_text FROM instructions WHERE recipe_id = ? ORDER BY step_number`, [recipe.id]);
+                    const tags = await this.db.all(`SELECT T.name FROM tags T INNER JOIN recipe_tags RT ON T.id = RT.tag_id WHERE RT.recipe_id = ?`, [recipe.id]);
+                    const likes = await this.db.all("SELECT l.userId as userLikeId FROM likes l WHERE l.recipe_id = ? ", [recipe.id])
 
-                    const likesByRecipe = await this.db.db.get(`SELECT COUNT(l.recipe_id) AS total_likes ,l.recipe_id as recipeId
+                    const likesByRecipe = await this.db.get(`SELECT COUNT(l.recipe_id) AS total_likes ,l.recipe_id as recipeId
       FROM likes l
       WHERE l.recipe_id = ?
       GROUP BY l.recipe_id`, [recipe.id]);
@@ -305,15 +324,17 @@ class Recipe {
 
      async updateNewImage(filename, id) {
           try {
-               await this.db.db.run("UPDATE recipes SET image_url = ? WHERE id = ?", [filename, id], err => console.error(err))
+               await this.init();
+               await this.db.run("UPDATE recipes SET image_url = ? WHERE id = ?", [filename, id]);
           } catch (error) {
-               throw new Exception(`Error in the model : ${error}`)
+               throw new Error(`Error in the model : ${error}`)
           }
      }
 
      async filterByCategoryAndKeyword(categoryId, keyword) {
           try {
-               const recipes = await this.db.db.all(`
+               await this.init();
+               const recipes = await this.db.all(`
             SELECT r.*, c.name as category, u.username as username
             FROM recipes r
             INNER JOIN categories c ON c.id = r.category_id
@@ -324,12 +345,12 @@ class Recipe {
                );
 
                const result = await Promise.all(recipes.map(async recipe => {
-                    const ingredients = await this.db.db.all(`SELECT name, quantity FROM ingredients WHERE recipe_id = ?`, [recipe.id]);
-                    const instructions = await this.db.db.all(`SELECT instruction_text FROM instructions WHERE recipe_id = ? ORDER BY step_number`, [recipe.id]);
-                    const tags = await this.db.db.all(`SELECT T.name FROM tags T INNER JOIN recipe_tags RT ON T.id = RT.tag_id WHERE RT.recipe_id = ?`, [recipe.id]);
-                    const likes = await this.db.db.all("SELECT l.userId as userLikeId FROM likes l WHERE l.recipe_id = ? ", [recipe.id]);
+                    const ingredients = await this.db.all(`SELECT name, quantity FROM ingredients WHERE recipe_id = ?`, [recipe.id]);
+                    const instructions = await this.db.all(`SELECT instruction_text FROM instructions WHERE recipe_id = ? ORDER BY step_number`, [recipe.id]);
+                    const tags = await this.db.all(`SELECT T.name FROM tags T INNER JOIN recipe_tags RT ON T.id = RT.tag_id WHERE RT.recipe_id = ?`, [recipe.id]);
+                    const likes = await this.db.all("SELECT l.userId as userLikeId FROM likes l WHERE l.recipe_id = ? ", [recipe.id]);
 
-                    const likesByRecipe = await this.db.db.get(`SELECT COUNT(l.recipe_id) AS total_likes, l.recipe_id as recipeId FROM likes l WHERE l.recipe_id = ? GROUP BY l.recipe_id`, [recipe.id]);
+                    const likesByRecipe = await this.db.get(`SELECT COUNT(l.recipe_id) AS total_likes, l.recipe_id as recipeId FROM likes l WHERE l.recipe_id = ? GROUP BY l.recipe_id`, [recipe.id]);
 
                     return {
                          id: recipe.id,
@@ -360,11 +381,12 @@ class Recipe {
 
      async getTrendingsRecipes() {
           try {
-
-               const trendingRecipes = await this.db.db.all(`SELECT count(*) as likes, r.id, r.title, r.description, r.image_url, u.username AS username FROM recipes r
+               await this.init();
+               const trendingRecipes = await this.db.all(`SELECT COUNT(*) AS likes, r.id, r.title, r.description, r.image_url, u.username AS username FROM recipes r
                INNER JOIN likes l ON l.recipe_id=r.id
                INNER JOIN users u ON r.userId=u.id
-               GROUP BY l.recipe_id ORDER BY likes DESC`)
+               GROUP BY r.id, r.title, r.description, r.image_url, u.username
+               ORDER BY likes DESC`)
                return trendingRecipes
                
           } catch (error) {
