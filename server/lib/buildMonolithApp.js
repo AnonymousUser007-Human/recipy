@@ -20,6 +20,7 @@ export function buildMonolithApp() {
   registerIngredientRoutes(app);
   registerLikeRoutes(app);
   registerRecipeRoutes(app);
+  app.get("/", (_, res) => res.status(200).send("ALIVE"));
   app.get("/api/health", (_, res) => res.json({ mode: "monolith" }));
   return app;
 }
